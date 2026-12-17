@@ -317,38 +317,60 @@ def get_row_y_boundaries(
     min_width: float,
     y_min: float = 0.0,
 ) -> list[float]:
-    """Collect deduplicated Y coordinates of horizontal table row borders."""
-    ys: list[float] = []
+    """Collect deduplicated Y coordinates of horizontal table row borders.
+
+    Merges adjacent/split segments along the same horizontal line (e.g. per-cell
+    borders or two adjacent shaded rectangles) before checking min_width.
+    """
+    segs: list[tuple[float, float, float]] = []
     for d in page.get_drawings():
         for it in d.get("items", []):
             if it[0] == "l":
                 p1, p2 = it[1], it[2]
-                if abs(p1.y - p2.y) <= 1.2 and abs(p1.x - p2.x) >= min_width:
+                if abs(p1.y - p2.y) <= 1.2 and abs(p1.x - p2.x) >= 10.0:
                     y = (p1.y + p2.y) / 2.0
                     if y >= y_min:
-                        ys.append(y)
+                        segs.append((y, min(p1.x, p2.x), max(p1.x, p2.x)))
             elif it[0] == "re":
                 r = it[1]
-                if r.width >= min_width:
+                if r.width >= 10.0:
                     if r.y0 >= y_min:
-                        ys.append(r.y0)
+                        segs.append((r.y0, r.x0, r.x1))
                     if r.y1 >= y_min:
-                        ys.append(r.y1)
+                        segs.append((r.y1, r.x0, r.x1))
         rect = d.get("rect")
-        if rect is not None and rect.height <= 2.5 and rect.width >= min_width:
+        if rect is not None and rect.height <= 2.5 and rect.width >= 10.0:
             y = (rect.y0 + rect.y1) / 2.0
             if y >= y_min:
-                ys.append(y)
-    if not ys:
+                segs.append((y, rect.x0, rect.x1))
+    if not segs:
         return []
-    ys.sort()
-    dedup: list[float] = [ys[0]]
-    for y in ys[1:]:
-        if y - dedup[-1] > 3.0:
-            dedup.append(y)
+    segs.sort(key=lambda t: t[0])
+    # Cluster segments by Y within 2.5pt
+    clusters: list[list[tuple[float, float, float]]] = [[segs[0]]]
+    for s in segs[1:]:
+        if s[0] - clusters[-1][0][0] <= 2.5:
+            clusters[-1].append(s)
         else:
-            dedup[-1] = (dedup[-1] + y) / 2.0
-    return dedup
+            clusters.append([s])
+
+    ys: list[float] = []
+    for cl in clusters:
+        # Compute union length of [x0, x1] intervals at this Y
+        intervals = sorted((x0, x1) for _, x0, x1 in cl)
+        total_w = 0.0
+        cur_x0, cur_x1 = intervals[0]
+        for x0, x1 in intervals[1:]:
+            if x0 <= cur_x1 + 3.0:
+                cur_x1 = max(cur_x1, x1)
+            else:
+                total_w += cur_x1 - cur_x0
+                cur_x0, cur_x1 = x0, x1
+        total_w += cur_x1 - cur_x0
+        if total_w >= min_width:
+            avg_y = sum(y for y, _, _ in cl) / len(cl)
+            ys.append(avg_y)
+    return ys
 
 
 def col_edges_from_centers(
@@ -369,6 +391,7 @@ def col_edges_from_centers(
 
 
 _NUM_PART_RE = re.compile(r"^-?\d+(?:[.,]\d+)?$")
+_NUM_ACCUM_RE = re.compile(r"^-?\d+(?: \d{3})*$")
 
 
 def merge_number_tokens(
@@ -390,11 +413,10 @@ def merge_number_tokens(
         for sp in ln:
             if (
                 out
-                and _NUM_PART_RE.fullmatch(out[-1].text)
+                and _NUM_ACCUM_RE.fullmatch(out[-1].text)
                 and _NUM_PART_RE.fullmatch(sp.text)
                 and 0 <= (sp.x0 - out[-1].x1) <= max_gap
                 and len(sp.text.split(",")[0]) == 3
-                and "," not in out[-1].text
             ):
                 prev = out[-1]
                 out[-1] = StyledSpan(
@@ -410,6 +432,72 @@ def merge_number_tokens(
                 out.append(sp)
         merged_all.extend(out)
     return merged_all
+
+
+def split_band_by_anchor_col(
+    band: BandRow,
+    anchor_col: int,
+    col_edges: list[tuple[float, float]],
+    y_gap: float = 7.0,
+) -> list[BandRow]:
+    """If a missing Excel border merged 2+ logical rows into one band, split them.
+
+    Detects distinct vertical lines in anchor_col (e.g. total amount column) and
+    splits all words in the band across those logical sub-rows.
+    """
+    anchors = sorted(band.cells[anchor_col], key=lambda s: s.yc)
+    if len(anchors) < 2:
+        return [band]
+    clusters: list[list[StyledSpan]] = [[anchors[0]]]
+    for sp in anchors[1:]:
+        if abs(sp.yc - clusters[-1][-1].yc) <= y_gap:
+            clusters[-1].append(sp)
+        else:
+            clusters.append([sp])
+    if len(clusters) < 2:
+        return [band]
+
+    all_words = [s for col in band.cells for s in col]
+    cluster_ys = [sum(s.yc for s in cl) / len(cl) for cl in clusters]
+    # Compute split Y boundaries between consecutive clusters.
+    # For multi-line label rows followed by a single-line row (e.g. WYDATKI MAJĄTKOWE),
+    # find the widest vertical gap among text lines between cluster_ys[i] and cluster_ys[i+1],
+    # or bias slightly above single-line headers.
+    text_lines = group_spans_into_lines(all_words, y_tol=3.0)
+    cut_ys: list[float] = [band.y0 - 2.0]
+    for i in range(len(cluster_ys) - 1):
+        y_a, y_b = cluster_ys[i], cluster_ys[i + 1]
+        # Prefer cutting right above a known section keyword line if one sits at y_b
+        cut = (y_a + y_b) / 2.0
+        for ln in text_lines:
+            ly = sum(s.yc for s in ln) / len(ln)
+            txt = clean_ws(" ".join(s.text for s in ln)).upper()
+            if y_a + 2.0 < ly <= y_b + 3.0 and (
+                txt.startswith("WYDATKI ")
+                or txt.startswith("- ")
+                or txt.startswith("TRANSFERY ")
+                or txt.startswith("NAKŁADY ")
+                or txt.startswith("ŚWIADCZENIA ")
+            ):
+                cut = min(s.y0 for s in ln) - 1.0
+                break
+        cut_ys.append(cut)
+    cut_ys.append(band.y1 + 2.0)
+
+    out: list[BandRow] = []
+    for i in range(len(cut_ys) - 1):
+        sy0, sy1 = cut_ys[i], cut_ys[i + 1]
+        sub_words = [w for w in all_words if sy0 <= w.yc < sy1]
+        if sub_words:
+            out.append(
+                BandRow(
+                    y0=max(band.y0, sy0),
+                    y1=min(band.y1, sy1),
+                    cells=assign_to_columns(sub_words, col_edges),
+                    fill=band.fill,
+                )
+            )
+    return out or [band]
 
 
 def extract_banded_rows(

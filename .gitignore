@@ -18,7 +18,9 @@ htmlcov/
 
 # Node / Vite / pnpm
 node_modules/
+.pnpm-store/
 dist/
+export/
 .vite/
 *.local
 npm-debug.log*

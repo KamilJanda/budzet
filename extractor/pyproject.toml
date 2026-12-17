@@ -2,6 +2,7 @@
 name = "budzet-extractor"
 version = "0.1.0"
 description = "Extracts structured, reconciled JSON data from Wrocław municipal budget PDFs."
+license = { text = "MIT" }
 requires-python = ">=3.12"
 dependencies = [
     "pymupdf>=1.25.0",
