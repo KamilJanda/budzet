@@ -23,6 +23,12 @@ def main(argv: list[str] | None = None) -> int:
         help="Destination JSON file path (default: budget.json).",
     )
     parser.add_argument(
+        "--source-url",
+        type=str,
+        default=None,
+        help="Optional official URL of the source budget document (e.g. BIP link).",
+    )
+    parser.add_argument(
         "--pretty",
         action="store_true",
         help="Pretty-print JSON with 2-space indentation (default: compact JSON).",
@@ -34,7 +40,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     args = parser.parse_args(argv)
 
-    dataset = extract_budget(args.pdf)
+    dataset = extract_budget(args.pdf, source_url=args.source_url)
     args.output.parent.mkdir(parents=True, exist_ok=True)
     indent = 2 if args.pretty else None
     json_text = dataset.model_dump_json(by_alias=True, indent=indent)

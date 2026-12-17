@@ -45,6 +45,7 @@ class BudgetMeta(CamelModel):
     year: int
     comparison_year: int | None = None
     source_file: str
+    source_url: str | None = None
     extracted_at: str
     pages: int
     validation: ValidationReport

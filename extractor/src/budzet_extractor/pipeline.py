@@ -24,7 +24,7 @@ from .section_locator import locate_sections
 from .validator import validate_all
 
 
-def extract_budget(pdf_path: str | Path) -> BudgetDataset:
+def extract_budget(pdf_path: str | Path, source_url: str | None = None) -> BudgetDataset:
     """Extract and validate a complete BudgetDataset from a Wrocław municipal budget PDF."""
     path = Path(pdf_path)
     if not path.is_file():
@@ -96,6 +96,7 @@ def extract_budget(pdf_path: str | Path) -> BudgetDataset:
         year=sm.year,
         comparison_year=prev_year.year,
         source_file=path.name,
+        source_url=source_url,
         extracted_at=datetime.now(timezone.utc).isoformat(timespec="seconds"),
         pages=pages,
         validation=validation,

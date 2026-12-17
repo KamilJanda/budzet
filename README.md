@@ -1,6 +1,6 @@
 # Budżet Miasta — Eksplorator przepływów (PDF → JSON → Sankey Web App)
 
-Dwuczęściowe narzędzie do analizy i wizualizacji projektu budżetu Miasta Wrocławia:
+Dwuczęściowe narzędzie do analizy i wizualizacji projektu budżetu Miasta Wrocławia ([oficjalne źródło BIP Wrocław — Projekt budżetu Miasta na rok 2027](https://bip.um.wroc.pl/artykul/projekt-budzetu-miasta-na-rok-2027)):
 
 1. **`extractor/` (Python + `uv` + PyMuPDF)** — parsuje plik PDF załączników budżetowych bez zahardkodowanych numerów stron ani lat, wykonuje automatyczną walidację matematyczną wszystkich sekcji i generuje pojedynczy plik `web/public/data/budget.json`.
 2. **`web/` (Vite + React + TypeScript + `d3-sankey`)** — statyczna aplikacja webowa w pełni napędzana przez `budget.json`, z interaktywnym diagramem Sankey (drill-down do podgrup, paragrafów, rozdziałów i inwestycji) oraz widokami porównania r/r, inwestycji i WPI, budżetu zadaniowego, 217 placówek oświatowych oraz 48 osiedli.
@@ -11,7 +11,9 @@ Gdy pojawi się nowa wersja PDF budżetu (np. po poprawkach lub uchwalony budże
 
 ```zsh
 # 1. Wygeneruj nowy plik budget.json z zaktualizowanego PDF:
-uv --directory extractor run budzet-extract ../<nowy_budzet>.pdf -o ../web/public/data/budget.json --strict
+uv --directory extractor run budzet-extract ../<nowy_budzet>.pdf \
+  --source-url "https://bip.um.wroc.pl/artykul/projekt-budzetu-miasta-na-rok-2027" \
+  -o ../web/public/data/budget.json --strict
 
 # 2. Uruchom podgląd webowy lub wyeksportuj pojedynczy plik HTML:
 pnpm --dir web dev

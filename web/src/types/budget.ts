@@ -19,6 +19,7 @@ export interface BudgetMeta {
   year: number;
   comparisonYear: number | null;
   sourceFile: string;
+  sourceUrl?: string | null;
   extractedAt: string;
   pages: number;
   validation: ValidationReport;

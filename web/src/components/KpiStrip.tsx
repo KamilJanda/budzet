@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   Building2,
   CheckCircle2,
+  ExternalLink,
   Landmark,
   Layers,
   Scale,
@@ -183,8 +184,22 @@ export function KpiStrip({ data, onJumpToView }: KpiStripProps) {
                   Raport walidacji matematycznej ({passedCount}/{totalCount} testów)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-500">
-                  Źródło: <span className="font-mono">{meta.sourceFile}</span> ({meta.pages} stron) •
-                  Wyekstrahowano: {new Date(meta.extractedAt).toLocaleString("pl-PL")}
+                  Źródło:{" "}
+                  {meta.sourceUrl ? (
+                    <a
+                      href={meta.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-mono text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900"
+                    >
+                      <span>{meta.sourceFile}</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="font-mono">{meta.sourceFile}</span>
+                  )}{" "}
+                  ({meta.pages} stron) • Wyekstrahowano:{" "}
+                  {new Date(meta.extractedAt).toLocaleString("pl-PL")}
                 </p>
               </div>
               <button

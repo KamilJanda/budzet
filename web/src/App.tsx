@@ -2,6 +2,7 @@ import { useRef, useState } from "react";
 import {
   Building2,
   ClipboardList,
+  ExternalLink,
   GitFork,
   GraduationCap,
   MapPin,
@@ -79,9 +80,22 @@ export default function App() {
                     Projekt / Załączniki ({data.meta.pages} str.)
                   </span>
                 </div>
-                <p className="text-[11px] text-slate-500">
-                  Interaktywny eksplorator dochodów, wydatków, inwestycji i zadań • dane z{" "}
-                  <span className="font-mono text-slate-600">{data.meta.sourceFile}</span>
+                <p className="flex flex-wrap items-center gap-x-1.5 text-[11px] text-slate-500">
+                  <span>Interaktywny eksplorator dochodów, wydatków, inwestycji i zadań • dane z</span>
+                  {data.meta.sourceUrl ? (
+                    <a
+                      href={data.meta.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 font-medium text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900"
+                      title={data.meta.sourceFile}
+                    >
+                      <span>BIP Wrocław ({data.meta.sourceFile})</span>
+                      <ExternalLink className="h-3 w-3 shrink-0" />
+                    </a>
+                  ) : (
+                    <span className="font-mono text-slate-600">{data.meta.sourceFile}</span>
+                  )}
                 </p>
               </div>
             </div>
