@@ -22,6 +22,7 @@ node_modules/
 dist/
 export/
 .vite/
+*.tsbuildinfo
 *.local
 npm-debug.log*
 pnpm-debug.log*
