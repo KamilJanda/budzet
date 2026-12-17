@@ -34,9 +34,9 @@ export function useBudgetData(): UseBudgetResult {
     setLoading(true);
     setError(null);
     try {
-      const resp = await fetch("/data/budget.json");
+      const resp = await fetch("./data/budget.json");
       if (!resp.ok) {
-        throw new Error(`Nie udało się pobrać /data/budget.json (HTTP ${resp.status})`);
+        throw new Error(`Nie udało się pobrać ./data/budget.json (HTTP ${resp.status})`);
       }
       const parsed: BudgetDataset = await resp.json();
       setData(parsed);

@@ -23,6 +23,12 @@ Eksport zapisuje jeden samowystarczalny plik w `export/budzet-wroclaw-<rok>.html
 
 Możesz też wczytać dowolny wygenerowany plik `budget.json` bezpośrednio w przeglądarce przyciskiem **„Wczytaj budget.json”** w prawym górnym rogu aplikacji.
 
+## Publikacja na GitHub Pages
+
+Workflow [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml) automatycznie buduje i publikuje stronę po każdym pushu zmian w `web/` (w tym nowego `web/public/data/budget.json`) na gałąź `main`, lub ręcznie z zakładki **Actions → Deploy to GitHub Pages → Run workflow**.
+
+Jednorazowa konfiguracja w repozytorium GitHub: **Settings → Pages → Build and deployment → Source: GitHub Actions**. Po wdrożeniu strona będzie dostępna pod adresem `https://muczachan.github.io/budzet/`.
+
 ## Testy ekstraktora
 
 ```zsh
