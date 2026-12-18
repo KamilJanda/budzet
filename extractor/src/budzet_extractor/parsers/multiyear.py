@@ -30,35 +30,84 @@ from ..schema import (
 _UNIT_MULT = 1000.0  # PDF values are in tyś. zł -> stored in PLN
 _YEAR_RE = re.compile(r"\b(20\d{2})\b")
 
-# Fallback alias patterns for common typos/abbreviations in the Osiedle column
+# Unambiguous aliases, abbreviations, and known PDF typos in the Osiedle column.
+# IMPORTANT: Never add ambiguous substrings shared by two osiedla (e.g. bare "popowice" or "muchobór").
 _OSIEDLE_ALIASES: dict[str, str] = {
+    # Pilczyce-Kozanów-Popowice Płn.
+    "pilczyce-kozanów-popowice płn": "Pilczyce-Kozanów-Popowice Płn.",
+    "pilczyce-kozanów-popowice pdn": "Pilczyce-Kozanów-Popowice Płn.",
+    "pilczyce-kozanów-popowice": "Pilczyce-Kozanów-Popowice Płn.",
+    "popowice płn": "Pilczyce-Kozanów-Popowice Płn.",
+    "popowice pln": "Pilczyce-Kozanów-Popowice Płn.",
+    "pilczyce": "Pilczyce-Kozanów-Popowice Płn.",
+    "pliczyce": "Pilczyce-Kozanów-Popowice Płn.",
+    "kozanów": "Pilczyce-Kozanów-Popowice Płn.",
+    "koaznów": "Pilczyce-Kozanów-Popowice Płn.",
+    # Gądów-Popowice Płd.
+    "gądów-popowice płd": "Gądów-Popowice Płd.",
+    "gądów-popowice pd": "Gądów-Popowice Płd.",
+    "gądów-pop.płd": "Gądów-Popowice Płd.",
+    "gądów-pop.pd": "Gądów-Popowice Płd.",
+    "popowice płd": "Gądów-Popowice Płd.",
+    "popowice pd": "Gądów-Popowice Płd.",
+    "gądów": "Gądów-Popowice Płd.",
+    # Jerzmanowo-Jarnołtów-Strachowice-Osiniec
     "jarnołtów-strachocin-osiniec": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
     "jerzmanowo-jarnołtów-strachowice": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
-    "gądów-popowice płd": "Gądów-Popowice Płd.",
-    "pilczyce-kozanów-popowice płn": "Pilczyce-Kozanów-Popowice Płn.",
-    "pilczyce-kozanów-popowice": "Pilczyce-Kozanów-Popowice Płn.",
-    "biskupin-sępolno-dąbie": "Biskupin-Sępolno-Dąbie-Bartoszowice",
-    "karłowice-różanka": "Karłowice-Różanka",
-    "kowale": "Kowale",
-    "psie pole": "Psie Pole-Zawidawie",
-    "partynice": "Krzyki-Partynice",
-    "krzyki": "Krzyki-Partynice",
-    "popowice": "Gądów-Popowice Płd.",
-    "muchobór": "Muchobór Wielki",
-    "grabiszyn": "Grabiszyn-Grabiszynek",
-    "strachocin": "Strachocin-Swojczyce-Wojnów",
-    "swojczyce": "Strachocin-Swojczyce-Wojnów",
-    "wojnów": "Strachocin-Swojczyce-Wojnów",
-    "sołtysowice": "Sołtysowice",
-    "zacisze-zalesie": "Zacisze-Zalesie-Szczytniki",
+    "jerzmanowo": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
+    "jarnołtów": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
+    "strachowice": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
+    "osiniec": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
+    "osieniec": "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
+    # Polanowice-Poświętne-Ligota
+    "planowice-poświętne-ligota": "Polanowice-Poświętne-Ligota",
+    "polanowice": "Polanowice-Poświętne-Ligota",
+    "poświętne": "Polanowice-Poświętne-Ligota",
+    "poś więtne": "Polanowice-Poświętne-Ligota",
+    "ligota": "Polanowice-Poświętne-Ligota",
+    # Powstańców Śląskich
     "powstańców śl.": "Powstańców Śląskich",
+    "powstańców śl": "Powstańców Śląskich",
+    "powst ańców śl": "Powstańców Śląskich",
+    "powstańvów śl": "Powstańców Śląskich",
+    # Przedmieścia
     "przedmieście oł.": "Przedmieście Oławskie",
     "przedmieście ołaskie": "Przedmieście Oławskie",
     "przedmieście św.": "Przedmieście Świdnickie",
+    # Other compound osiedla & PDF typos
+    "biskupin-sępolno-dąbie": "Biskupin-Sępolno-Dąbie-Bartoszowice",
+    "biskupin": "Biskupin-Sępolno-Dąbie-Bartoszowice",
+    "sępolno": "Biskupin-Sępolno-Dąbie-Bartoszowice",
+    "bartoszowice": "Biskupin-Sępolno-Dąbie-Bartoszowice",
+    "karłowice-różanka": "Karłowice-Różanka",
+    "karłowice": "Karłowice-Różanka",
+    "kałowice": "Karłowice-Różanka",
+    "różanka": "Karłowice-Różanka",
+    "psie pole": "Psie Pole-Zawidawie",
+    "psia pole": "Psie Pole-Zawidawie",
+    "zawidawie": "Psie Pole-Zawidawie",
+    "partynice": "Krzyki-Partynice",
+    "krzyki": "Krzyki-Partynice",
+    "grabiszyn": "Grabiszyn-Grabiszynek",
+    "grabiszynek": "Grabiszyn-Grabiszynek",
+    "grbiszyn": "Grabiszyn-Grabiszynek",
+    "strachocin": "Strachocin-Swojczyce-Wojnów",
+    "strachcocin": "Strachocin-Swojczyce-Wojnów",
+    "swojczyce": "Strachocin-Swojczyce-Wojnów",
+    "wojnów": "Strachocin-Swojczyce-Wojnów",
+    "osobowice": "Osobowice-Rędzin",
+    "rędzin": "Osobowice-Rędzin",
+    "zacisze-zalesie": "Zacisze-Zalesie-Szczytniki",
+    "zacisze": "Zacisze-Zalesie-Szczytniki",
+    "zalesie": "Zacisze-Zalesie-Szczytniki",
+    "szczytniki": "Zacisze-Zalesie-Szczytniki",
     "książe": "Księże",
     "lesnica": "Leśnica",
     "nadorze": "Nadodrze",
 }
+
+# Ambiguous hyphen-parts that belong to >1 official osiedle and must not auto-match alone
+_AMBIGUOUS_PARTS = {"popowice", "muchobór", "przedmieście", "stare", "nowy", "miasto", "wielki", "mały"}
 
 
 def _normalize_osiedla(raw: str, canonical_osiedla: list[str]) -> tuple[list[str], bool]:
@@ -66,17 +115,23 @@ def _normalize_osiedla(raw: str, canonical_osiedla: list[str]) -> tuple[list[str
     text = clean_ws(raw)
     if not text:
         return [], False
-    # Rejoin hyphenated line breaks like "Gądów- Popowice" or "Zacisze-Zalesie- Szczytniki"
-    text = re.sub(r"-\s+", "-", text)
+    # Rejoin spaces on BOTH sides of hyphens (e.g. "Pilczyce- Kozanów - Popowice Płn.")
+    text = re.sub(r"\s*[-–—]\s*", "-", text)
     low = text.lower().strip()
 
-    if low in ("x", "-", "–", "—") or "na terenie miasta" in low or "całe miasto" in low or "teren miasta" in low or low == "wrocław":
+    if (
+        low in ("x", "-", "–", "—")
+        or "na terenie miasta" in low
+        or "całe miasto" in low
+        or "teren miasta" in low
+        or low == "wrocław"
+    ):
         return [], True
 
     matched: list[str] = []
     remaining = low
 
-    # Sort canonical names longest-first so compound names match before substrings
+    # 1. Exact canonical matches (longest first so compound names consume their parts cleanly)
     for canon in sorted(canonical_osiedla, key=len, reverse=True):
         c_low = canon.lower()
         if c_low in remaining:
@@ -84,20 +139,25 @@ def _normalize_osiedla(raw: str, canonical_osiedla: list[str]) -> tuple[list[str
                 matched.append(canon)
             remaining = remaining.replace(c_low, " ")
 
-    # Check alias table against leftover fragments
+    # 2. Unambiguous aliases, abbreviations, and PDF typos (longest first)
     for alias, target in sorted(_OSIEDLE_ALIASES.items(), key=lambda kv: -len(kv[0])):
         if alias in remaining:
             if target not in matched:
                 matched.append(target)
             remaining = remaining.replace(alias, " ")
 
-    # Also match individual hyphen-component parts only if unambiguous and still unmatched
-    if not matched:
-        for canon in canonical_osiedla:
-            parts = [p.strip().lower() for p in canon.split("-") if len(p.strip()) >= 5]
-            if any(p in remaining for p in parts):
+    # 3. Fallback: unambiguous hyphenated component parts (length >= 5, not in _AMBIGUOUS_PARTS)
+    for canon in sorted(canonical_osiedla, key=len, reverse=True):
+        parts = [
+            p.strip().lower()
+            for p in canon.split("-")
+            if len(p.strip()) >= 5 and p.strip().lower() not in _AMBIGUOUS_PARTS
+        ]
+        for p in parts:
+            if p in remaining:
                 if canon not in matched:
                     matched.append(canon)
+                remaining = remaining.replace(p, " ")
 
     return matched, False
 

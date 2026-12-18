@@ -100,3 +100,31 @@ def test_tasks_schools_and_multiyear(dataset) -> None:
     ]
     assert len(all_my) >= 600
     assert all(t.osiedla or t.city_wide or not t.osiedle_raw for t in all_my)
+
+    # Regression: Pilczyce-Kozanów-Popowice Płn. must never be misassigned to Gądów-Popowice Płd.
+    for t in all_my:
+        raw_low = t.osiedle_raw.lower()
+        if any(k in raw_low for k in ("pilczyce", "pliczyce", "kozanów", "koaznów")):
+            assert "Pilczyce-Kozanów-Popowice Płn." in t.osiedla, f"Missed Pilczyce on {t.osiedle_raw!r}"
+            if "gądów" not in raw_low:
+                assert "Gądów-Popowice Płd." not in t.osiedla, f"Misassigned to Gądów on {t.osiedle_raw!r}"
+
+    # Regression: WPI/110 #7 (VI LO) belongs to Pilczyce-Kozanów-Popowice Płn.
+    wpi110 = next(p for p in dataset.multiyear_programs.programs if p.code == "WPI/110")
+    t7 = next(t for t in wpi110.tasks if t.index == "7")
+    assert t7.osiedla == ["Pilczyce-Kozanów-Popowice Płn."]
+
+    # Regression: multi-osiedle rows with abbreviations/typos must keep all listed osiedla
+    by_raw = {t.osiedle_raw: t.osiedla for t in all_my}
+    assert set(by_raw["Gajowice/Powst ańców Śl."]) == {"Gajowice", "Powstańców Śląskich"}
+    assert set(by_raw["Gądów-Pop.Płd Szczepin Stare Miasto"]) == {
+        "Gądów-Popowice Płd.",
+        "Szczepin",
+        "Stare Miasto",
+    }
+    assert set(by_raw["Karłowice Różanka Kleczków"]) == {"Karłowice-Różanka", "Kleczków"}
+    assert set(by_raw["Żerniki Jerzmanowo- Jarnołtów, Strachowice- Osiniec Zacisze,Zalesie"]) == {
+        "Żerniki",
+        "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
+        "Zacisze-Zalesie-Szczytniki",
+    }
