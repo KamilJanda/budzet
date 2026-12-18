@@ -1,5 +1,13 @@
 import { useMemo } from "react";
-import { Building2, CalendarRange, MapPin, Search } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Building2,
+  CalendarRange,
+  MapPin,
+  Search,
+} from "lucide-react";
 import type { BudgetDataset, MultiyearTask } from "../types/budget";
 import {
   formatPct,
@@ -18,11 +26,31 @@ import {
 
 type SubTab = "annual" | "multiyear";
 type FundingFilter = "all" | "eu" | "state";
+type AnnualSortKey = "name" | "dzial" | "cityBudget" | "euFunds" | "stateBudget" | "total";
+type MultiyearSortKey = "name" | "unit" | "osiedle" | "after" | "total" | `year:${string}`;
+
+const ANNUAL_SORT_KEYS: ReadonlySet<string> = new Set([
+  "name",
+  "dzial",
+  "cityBudget",
+  "euFunds",
+  "stateBudget",
+  "total",
+]);
 
 interface InvestmentsViewProps {
   data: BudgetDataset;
   route: HashRoute;
   navigate: NavigateFn;
+}
+
+function SortIcon({ active, desc }: { active: boolean; desc: boolean }) {
+  if (!active) return <ArrowUpDown className="h-3 w-3 opacity-50" />;
+  return desc ? (
+    <ArrowDown className="h-3 w-3 text-sky-600" />
+  ) : (
+    <ArrowUp className="h-3 w-3 text-sky-600" />
+  );
 }
 
 export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps) {
@@ -36,6 +64,37 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
   const rawUnit = route.params.get("jednostka") ?? "all";
   const rawSector = route.params.get("sektor") ?? "all";
   const rawOsiedle = route.params.get("osiedle") ?? "all";
+
+  const rawSort = route.params.get("sort");
+  const validYearSet = useMemo(
+    () => new Set(data.multiyearPrograms.years.map(String)),
+    [data.multiyearPrograms.years],
+  );
+
+  const annualSortKey: AnnualSortKey =
+    subTab === "annual" && rawSort && ANNUAL_SORT_KEYS.has(rawSort)
+      ? (rawSort as AnnualSortKey)
+      : "total";
+
+  const multiyearSortKey = useMemo<MultiyearSortKey>(() => {
+    if (subTab !== "multiyear" || !rawSort) return "total";
+    if (
+      rawSort === "name" ||
+      rawSort === "unit" ||
+      rawSort === "osiedle" ||
+      rawSort === "after" ||
+      rawSort === "total"
+    ) {
+      return rawSort;
+    }
+    if (validYearSet.has(rawSort)) return `year:${rawSort}`;
+    if (rawSort.startsWith("year:") && validYearSet.has(rawSort.slice(5))) {
+      return rawSort as `year:${string}`;
+    }
+    return "total";
+  }, [subTab, rawSort, validYearSet]);
+
+  const sortDesc = route.params.get("dir") !== "asc";
 
   // Flatten Zał. 3 projects
   const annualProjects = useMemo(() => {
@@ -51,20 +110,31 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
         })),
       ),
     );
-    return list
-      .filter((p) => {
-        if (fundingFilter === "eu" && p.funding.euFunds <= 0) return false;
-        if (fundingFilter === "state" && p.funding.stateBudget <= 0) return false;
-        if (!q) return true;
-        return (
-          p.name.toLowerCase().includes(q) ||
-          p.dzialName.toLowerCase().includes(q) ||
-          p.rozdzialName.toLowerCase().includes(q) ||
-          p.dzialCode.includes(q)
-        );
-      })
-      .sort((a, b) => b.funding.total - a.funding.total);
-  }, [data.capitalProjects.dzialy, query, fundingFilter]);
+    const filtered = list.filter((p) => {
+      if (fundingFilter === "eu" && p.funding.euFunds <= 0) return false;
+      if (fundingFilter === "state" && p.funding.stateBudget <= 0) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        p.dzialName.toLowerCase().includes(q) ||
+        p.rozdzialName.toLowerCase().includes(q) ||
+        p.dzialCode.includes(q)
+      );
+    });
+    filtered.sort((a, b) => {
+      let cmp = 0;
+      if (annualSortKey === "name") cmp = a.name.localeCompare(b.name, "pl");
+      else if (annualSortKey === "dzial")
+        cmp = `${a.dzialCode}-${a.rozdzialCode}`.localeCompare(`${b.dzialCode}-${b.rozdzialCode}`);
+      else if (annualSortKey === "cityBudget") cmp = a.funding.cityBudget - b.funding.cityBudget;
+      else if (annualSortKey === "euFunds") cmp = a.funding.euFunds - b.funding.euFunds;
+      else if (annualSortKey === "stateBudget") cmp = a.funding.stateBudget - b.funding.stateBudget;
+      else cmp = a.funding.total - b.funding.total;
+      if (cmp === 0) cmp = b.funding.total - a.funding.total;
+      return sortDesc ? -cmp : cmp;
+    });
+    return filtered;
+  }, [data.capitalProjects.dzialy, query, fundingFilter, annualSortKey, sortDesc]);
 
   // Flatten Multiyear tasks with program metadata
   const allMultiyearTasks = useMemo(() => {
@@ -120,6 +190,8 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
       unit?: string;
       sector?: string;
       osiedle?: string;
+      sort?: string | null;
+      desc?: boolean;
     },
     replace = false,
   ) => {
@@ -129,6 +201,17 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
     const nextUnit = overrides.unit ?? selectedUnit;
     const nextSector = overrides.sector ?? selectedSector;
     const nextOs = overrides.osiedle ?? selectedOsiedle;
+    const tabChanged = overrides.subTab !== undefined && overrides.subTab !== subTab;
+    const currentSortStr =
+      subTab === "annual"
+        ? annualSortKey
+        : multiyearSortKey.startsWith("year:")
+          ? multiyearSortKey.slice(5)
+          : multiyearSortKey;
+    const nextSort =
+      overrides.sort !== undefined ? overrides.sort : tabChanged ? "total" : currentSortStr;
+    const nextDesc =
+      overrides.desc !== undefined ? overrides.desc : tabChanged ? true : sortDesc;
     navigate(
       "investments",
       [],
@@ -139,6 +222,8 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
         jednostka: nextTab === "multiyear" && nextUnit !== "all" ? nextUnit : null,
         sektor: nextTab === "multiyear" && nextSector !== "all" ? slugifyPl(nextSector) : null,
         osiedle: nextTab === "multiyear" && nextOs !== "all" ? slugifyPl(nextOs) : null,
+        sort: nextSort && nextSort !== "total" ? nextSort : null,
+        dir: !nextDesc ? "asc" : null,
       },
       { replace },
     );
@@ -151,24 +236,65 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
   const setSelectedSector = (v: string) => updateUrl({ sector: v });
   const setSelectedOsiedle = (v: string) => updateUrl({ osiedle: v });
 
+  const toggleAnnualSort = (key: AnnualSortKey) => {
+    if (annualSortKey === key) {
+      updateUrl({ sort: key, desc: !sortDesc }, true);
+    } else {
+      const defaultDesc = key !== "name" && key !== "dzial";
+      updateUrl({ sort: key, desc: defaultDesc }, true);
+    }
+  };
+
+  const toggleMultiyearSort = (key: MultiyearSortKey) => {
+    const paramKey = key.startsWith("year:") ? key.slice(5) : key;
+    if (multiyearSortKey === key) {
+      updateUrl({ sort: paramKey, desc: !sortDesc }, true);
+    } else {
+      const defaultDesc = key !== "name" && key !== "unit" && key !== "osiedle";
+      updateUrl({ sort: paramKey, desc: defaultDesc }, true);
+    }
+  };
+
   const filteredMultiyear = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return allMultiyearTasks
-      .filter((t) => {
-        if (selectedUnit !== "all" && t.unit !== selectedUnit) return false;
-        if (selectedSector !== "all" && t.sector !== selectedSector) return false;
-        if (selectedOsiedle !== "all" && !t.osiedla.includes(selectedOsiedle)) return false;
-        if (!q) return true;
-        return (
-          t.name.toLowerCase().includes(q) ||
-          t.programCode.toLowerCase().includes(q) ||
-          t.programName.toLowerCase().includes(q) ||
-          t.unit.toLowerCase().includes(q) ||
-          t.osiedla.some((o) => o.toLowerCase().includes(q))
-        );
-      })
-      .sort((a, b) => b.totalAllYears - a.totalAllYears);
-  }, [allMultiyearTasks, query, selectedUnit, selectedSector, selectedOsiedle]);
+    const list = allMultiyearTasks.filter((t) => {
+      if (selectedUnit !== "all" && t.unit !== selectedUnit) return false;
+      if (selectedSector !== "all" && t.sector !== selectedSector) return false;
+      if (selectedOsiedle !== "all" && !t.osiedla.includes(selectedOsiedle)) return false;
+      if (!q) return true;
+      return (
+        t.name.toLowerCase().includes(q) ||
+        t.programCode.toLowerCase().includes(q) ||
+        t.programName.toLowerCase().includes(q) ||
+        t.unit.toLowerCase().includes(q) ||
+        t.osiedla.some((o) => o.toLowerCase().includes(q))
+      );
+    });
+    const yearAmount = (t: MultiyearTask, yr: string) => {
+      const c = t.byYear[yr];
+      return c ? c.own + c.other : 0;
+    };
+    const osiedleSortLabel = (t: MultiyearTask) =>
+      t.osiedla.length > 0 ? t.osiedla.join(", ") : t.cityWide ? "zzz_ogolnomiejskie" : "zzzz";
+
+    list.sort((a, b) => {
+      let cmp = 0;
+      if (multiyearSortKey === "name") cmp = a.name.localeCompare(b.name, "pl");
+      else if (multiyearSortKey === "unit") cmp = (a.unit || "zzz").localeCompare(b.unit || "zzz", "pl");
+      else if (multiyearSortKey === "osiedle")
+        cmp = osiedleSortLabel(a).localeCompare(osiedleSortLabel(b), "pl");
+      else if (multiyearSortKey === "after") cmp = a.afterLastYearOwn - b.afterLastYearOwn;
+      else if (multiyearSortKey.startsWith("year:")) {
+        const yr = multiyearSortKey.slice(5);
+        cmp = yearAmount(a, yr) - yearAmount(b, yr);
+      } else {
+        cmp = a.totalAllYears - b.totalAllYears;
+      }
+      if (cmp === 0) cmp = b.totalAllYears - a.totalAllYears;
+      return sortDesc ? -cmp : cmp;
+    });
+    return list;
+  }, [allMultiyearTasks, query, selectedUnit, selectedSector, selectedOsiedle, multiyearSortKey, sortDesc]);
 
   // Yearly totals bar chart for filtered multiyear tasks
   const yearlyChart = useMemo(() => {
@@ -331,14 +457,80 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
 
             <div className="max-h-[600px] overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
                   <tr className="border-b border-slate-200">
-                    <th className="py-2.5 pr-3 pl-4 font-medium">Zadanie inwestycyjne</th>
-                    <th className="py-2.5 pr-3 font-medium">Dział</th>
-                    <th className="py-2.5 pr-3 text-right font-medium">Budżet Miasta</th>
-                    <th className="py-2.5 pr-3 text-right font-medium">Środki UE</th>
-                    <th className="py-2.5 pr-3 text-right font-medium">Budżet Państwa</th>
-                    <th className="py-2.5 pr-4 text-right font-medium">Ogółem</th>
+                    <th className="py-2.5 pr-3 pl-4 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleAnnualSort("name")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          annualSortKey === "name" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Zadanie inwestycyjne
+                        <SortIcon active={annualSortKey === "name"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-3 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleAnnualSort("dzial")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          annualSortKey === "dzial" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Dział
+                        <SortIcon active={annualSortKey === "dzial"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-3 text-right font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleAnnualSort("cityBudget")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          annualSortKey === "cityBudget" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Budżet Miasta
+                        <SortIcon active={annualSortKey === "cityBudget"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-3 text-right font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleAnnualSort("euFunds")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          annualSortKey === "euFunds" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Środki UE
+                        <SortIcon active={annualSortKey === "euFunds"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-3 text-right font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleAnnualSort("stateBudget")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          annualSortKey === "stateBudget" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Budżet Państwa
+                        <SortIcon active={annualSortKey === "stateBudget"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-4 text-right font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleAnnualSort("total")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          annualSortKey === "total" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Ogółem
+                        <SortIcon active={annualSortKey === "total"} desc={sortDesc} />
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -507,24 +699,89 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
             </div>
             <div className="max-h-[580px] overflow-y-auto">
               <table className="w-full text-left text-xs">
-                <thead className="sticky top-0 bg-slate-50 text-slate-500">
+                <thead className="sticky top-0 z-10 bg-slate-50 text-slate-500">
                   <tr className="border-b border-slate-200">
-                    <th className="py-2.5 pr-3 pl-4 font-medium">Zadanie / Program</th>
-                    <th className="py-2.5 pr-3 font-medium">Jednostka</th>
-                    <th className="py-2.5 pr-3 font-medium">Osiedle</th>
-                    {data.multiyearPrograms.years.map((yr) => (
-                      <th key={yr} className="py-2.5 pr-2 text-right font-medium">
-                        {yr}
-                      </th>
-                    ))}
-                    <th className="py-2.5 pr-2 text-right font-medium">
-                      {data.multiyearPrograms.afterYearLabel}
+                    <th className="py-2.5 pr-3 pl-4 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleMultiyearSort("name")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          multiyearSortKey === "name" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Zadanie / Program
+                        <SortIcon active={multiyearSortKey === "name"} desc={sortDesc} />
+                      </button>
                     </th>
-                    <th className="py-2.5 pr-4 text-right font-medium">Razem</th>
+                    <th className="py-2.5 pr-3 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleMultiyearSort("unit")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          multiyearSortKey === "unit" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Jednostka
+                        <SortIcon active={multiyearSortKey === "unit"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-3 font-medium">
+                      <button
+                        type="button"
+                        onClick={() => toggleMultiyearSort("osiedle")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          multiyearSortKey === "osiedle" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Osiedle
+                        <SortIcon active={multiyearSortKey === "osiedle"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    {data.multiyearPrograms.years.map((yr) => {
+                      const yKey: MultiyearSortKey = `year:${yr}`;
+                      return (
+                        <th key={yr} className="py-2.5 pr-2 text-right font-medium whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => toggleMultiyearSort(yKey)}
+                            className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                              multiyearSortKey === yKey ? "font-semibold text-slate-900" : ""
+                            }`}
+                          >
+                            {yr}
+                            <SortIcon active={multiyearSortKey === yKey} desc={sortDesc} />
+                          </button>
+                        </th>
+                      );
+                    })}
+                    <th className="py-2.5 pr-2 text-right font-medium whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleMultiyearSort("after")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          multiyearSortKey === "after" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        {data.multiyearPrograms.afterYearLabel}
+                        <SortIcon active={multiyearSortKey === "after"} desc={sortDesc} />
+                      </button>
+                    </th>
+                    <th className="py-2.5 pr-4 text-right font-medium whitespace-nowrap">
+                      <button
+                        type="button"
+                        onClick={() => toggleMultiyearSort("total")}
+                        className={`inline-flex items-center gap-1 hover:text-slate-900 ${
+                          multiyearSortKey === "total" ? "font-semibold text-slate-900" : ""
+                        }`}
+                      >
+                        Razem
+                        <SortIcon active={multiyearSortKey === "total"} desc={sortDesc} />
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {filteredMultiyear.slice(0, 250).map((t, idx) => (
+                  {filteredMultiyear.map((t, idx) => (
                     <tr key={idx} className="hover:bg-slate-50/80">
                       <td className="py-2.5 pr-3 pl-4 max-w-md">
                         <div className="font-medium text-slate-900">{t.name}</div>
