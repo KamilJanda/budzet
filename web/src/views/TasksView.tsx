@@ -1,20 +1,74 @@
 import { useMemo, useState } from "react";
 import { Building, ChevronDown, ChevronRight, HandCoins, Landmark, Search } from "lucide-react";
 import type { BudgetDataset } from "../types/budget";
+import { CopyLinkButton } from "../components/CopyLinkButton";
 import { formatPct, formatPlnCompact, formatPlnExact, titleCaseDzial } from "../utils/format";
+import {
+  buildFullShareUrl,
+  matchBySlug,
+  slugifyPl,
+  type HashRoute,
+  type NavigateFn,
+} from "../utils/urlState";
 
 type SubMode = "current" | "capital" | "grants";
 
 interface TasksViewProps {
   data: BudgetDataset;
+  route: HashRoute;
+  navigate: NavigateFn;
 }
 
-export function TasksView({ data }: TasksViewProps) {
-  const [mode, setMode] = useState<SubMode>("current");
-  const [scopeFilter, setScopeFilter] = useState<"all" | "jednostki" | "urzad">("all");
-  const [query, setQuery] = useState("");
-  const [selectedUnitKey, setSelectedUnitKey] = useState<string | null>(null);
+export function TasksView({ data, route, navigate }: TasksViewProps) {
+  const rawTryb = route.params.get("tryb") ?? route.segments[0];
+  const mode: SubMode =
+    rawTryb === "majatkowe" || rawTryb === "capital"
+      ? "capital"
+      : rawTryb === "dotacje" || rawTryb === "grants"
+        ? "grants"
+        : "current";
+  const rawZakres = route.params.get("zakres");
+  const scopeFilter: "all" | "jednostki" | "urzad" =
+    rawZakres === "jednostki" || rawZakres === "urzad" ? rawZakres : "all";
+  const query = route.params.get("q") ?? "";
+  const rawUnitParam = route.params.get("jednostka") ?? (mode === "current" ? route.segments[1] : undefined);
   const [expandedTaskKey, setExpandedTaskKey] = useState<string | null>(null);
+
+  const updateUrl = (
+    overrides: {
+      mode?: SubMode;
+      scopeFilter?: "all" | "jednostki" | "urzad";
+      query?: string;
+      unitSlug?: string | null;
+    },
+    replace = false,
+  ) => {
+    const nextMode = overrides.mode ?? mode;
+    const nextScope = overrides.scopeFilter ?? scopeFilter;
+    const nextQ = overrides.query !== undefined ? overrides.query : query;
+    const nextUnit = overrides.unitSlug !== undefined ? overrides.unitSlug : rawUnitParam ?? null;
+    navigate(
+      "tasks",
+      [],
+      {
+        tryb:
+          nextMode === "capital"
+            ? "majatkowe"
+            : nextMode === "grants"
+              ? "dotacje"
+              : null,
+        zakres: nextMode !== "grants" && nextScope !== "all" ? nextScope : null,
+        jednostka: nextMode === "current" && nextUnit ? nextUnit : null,
+        q: nextMode !== "grants" && nextQ ? nextQ : null,
+      },
+      { replace },
+    );
+  };
+
+  const setMode = (v: SubMode) => updateUrl({ mode: v, unitSlug: null });
+  const setScopeFilter = (v: "all" | "jednostki" | "urzad") =>
+    updateUrl({ scopeFilter: v }, true);
+  const setQuery = (v: string) => updateUrl({ query: v }, true);
 
   const filteredCurrentUnits = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -36,12 +90,12 @@ export function TasksView({ data }: TasksViewProps) {
 
   const activeUnit = useMemo(() => {
     if (!filteredCurrentUnits.length) return null;
-    if (selectedUnitKey) {
-      const found = filteredCurrentUnits.find((u) => `${u.scope}::${u.unit}` === selectedUnitKey);
+    if (rawUnitParam) {
+      const found = matchBySlug(filteredCurrentUnits, rawUnitParam, (u) => u.unit);
       if (found) return found;
     }
     return filteredCurrentUnits[0];
-  }, [filteredCurrentUnits, selectedUnitKey]);
+  }, [filteredCurrentUnits, rawUnitParam]);
 
   const filteredCapitalUnits = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -155,7 +209,7 @@ export function TasksView({ data }: TasksViewProps) {
                     key={key}
                     type="button"
                     onClick={() => {
-                      setSelectedUnitKey(key);
+                      updateUrl({ unitSlug: slugifyPl(u.unit) });
                       setExpandedTaskKey(null);
                     }}
                     className={`flex w-full items-start justify-between gap-2 px-4 py-2.5 text-left transition ${
@@ -189,11 +243,20 @@ export function TasksView({ data }: TasksViewProps) {
               <>
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-3.5">
                   <div>
-                    <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
-                      {activeUnit.scope === "jednostki"
-                        ? "Jednostka organizacyjna Miasta"
-                        : "Komórka Urzędu Miejskiego"}
-                    </span>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-semibold text-slate-600">
+                        {activeUnit.scope === "jednostki"
+                          ? "Jednostka organizacyjna Miasta"
+                          : "Komórka Urzędu Miejskiego"}
+                      </span>
+                      <CopyLinkButton
+                        compact
+                        label="Kopiuj link"
+                        url={buildFullShareUrl("tasks", [], {
+                          jednostka: slugifyPl(activeUnit.unit),
+                        })}
+                      />
+                    </div>
                     <h3 className="mt-1.5 text-base font-bold text-slate-900">{activeUnit.unit}</h3>
                     <p className="text-xs text-slate-500">{activeUnit.department}</p>
                   </div>

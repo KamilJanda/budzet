@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { Building2, CalendarRange, MapPin, Search } from "lucide-react";
 import type { BudgetDataset, MultiyearTask } from "../types/budget";
 import {
@@ -8,21 +8,34 @@ import {
   getDzialColor,
   titleCaseDzial,
 } from "../utils/format";
+import {
+  buildHashUrl,
+  matchBySlug,
+  slugifyPl,
+  type HashRoute,
+  type NavigateFn,
+} from "../utils/urlState";
 
 type SubTab = "annual" | "multiyear";
 type FundingFilter = "all" | "eu" | "state";
 
 interface InvestmentsViewProps {
   data: BudgetDataset;
+  route: HashRoute;
+  navigate: NavigateFn;
 }
 
-export function InvestmentsView({ data }: InvestmentsViewProps) {
-  const [subTab, setSubTab] = useState<SubTab>("annual");
-  const [query, setQuery] = useState("");
-  const [fundingFilter, setFundingFilter] = useState<FundingFilter>("all");
-  const [selectedUnit, setSelectedUnit] = useState<string>("all");
-  const [selectedSector, setSelectedSector] = useState<string>("all");
-  const [selectedOsiedle, setSelectedOsiedle] = useState<string>("all");
+export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps) {
+  const rawTryb = route.params.get("tryb") ?? route.segments[0];
+  const subTab: SubTab =
+    rawTryb === "wieloletnie" || rawTryb === "multiyear" ? "multiyear" : "annual";
+  const query = route.params.get("q") ?? "";
+  const rawZrodlo = route.params.get("zrodlo");
+  const fundingFilter: FundingFilter =
+    rawZrodlo === "eu" || rawZrodlo === "state" ? rawZrodlo : "all";
+  const rawUnit = route.params.get("jednostka") ?? "all";
+  const rawSector = route.params.get("sektor") ?? "all";
+  const rawOsiedle = route.params.get("osiedle") ?? "all";
 
   // Flatten Zał. 3 projects
   const annualProjects = useMemo(() => {
@@ -85,6 +98,58 @@ export function InvestmentsView({ data }: InvestmentsViewProps) {
     );
     return { units, sectors, osiedla };
   }, [allMultiyearTasks]);
+
+  const selectedUnit =
+    rawUnit === "all"
+      ? "all"
+      : matchBySlug(multiyearFilters.units, rawUnit, (x) => x) ?? "all";
+  const selectedSector =
+    rawSector === "all"
+      ? "all"
+      : matchBySlug(multiyearFilters.sectors, rawSector, (x) => x) ?? "all";
+  const selectedOsiedle =
+    rawOsiedle === "all"
+      ? "all"
+      : matchBySlug(multiyearFilters.osiedla, rawOsiedle, (x) => x) ?? "all";
+
+  const updateUrl = (
+    overrides: {
+      subTab?: SubTab;
+      query?: string;
+      fundingFilter?: FundingFilter;
+      unit?: string;
+      sector?: string;
+      osiedle?: string;
+    },
+    replace = false,
+  ) => {
+    const nextTab = overrides.subTab ?? subTab;
+    const nextQ = overrides.query !== undefined ? overrides.query : query;
+    const nextFund = overrides.fundingFilter ?? fundingFilter;
+    const nextUnit = overrides.unit ?? selectedUnit;
+    const nextSector = overrides.sector ?? selectedSector;
+    const nextOs = overrides.osiedle ?? selectedOsiedle;
+    navigate(
+      "investments",
+      [],
+      {
+        tryb: nextTab === "multiyear" ? "wieloletnie" : null,
+        q: nextQ || null,
+        zrodlo: nextTab === "annual" && nextFund !== "all" ? nextFund : null,
+        jednostka: nextTab === "multiyear" && nextUnit !== "all" ? nextUnit : null,
+        sektor: nextTab === "multiyear" && nextSector !== "all" ? slugifyPl(nextSector) : null,
+        osiedle: nextTab === "multiyear" && nextOs !== "all" ? slugifyPl(nextOs) : null,
+      },
+      { replace },
+    );
+  };
+
+  const setSubTab = (v: SubTab) => updateUrl({ subTab: v });
+  const setQuery = (v: string) => updateUrl({ query: v }, true);
+  const setFundingFilter = (v: FundingFilter) => updateUrl({ fundingFilter: v }, true);
+  const setSelectedUnit = (v: string) => updateUrl({ unit: v });
+  const setSelectedSector = (v: string) => updateUrl({ sector: v });
+  const setSelectedOsiedle = (v: string) => updateUrl({ osiedle: v });
 
   const filteredMultiyear = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -478,13 +543,21 @@ export function InvestmentsView({ data }: InvestmentsViewProps) {
                         {t.osiedla.length > 0 ? (
                           <div className="flex flex-wrap gap-1">
                             {t.osiedla.map((o) => (
-                              <span
+                              <a
                                 key={o}
-                                className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700"
+                                href={buildHashUrl("districts", [slugifyPl(o)])}
+                                onClick={(e) => {
+                                  if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                                    return;
+                                  e.preventDefault();
+                                  navigate("districts", [slugifyPl(o)]);
+                                }}
+                                title={`Przejdź do widoku osiedla ${o}`}
+                                className="inline-flex items-center gap-0.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10.5px] font-medium text-emerald-700 transition hover:bg-emerald-100 hover:text-emerald-900"
                               >
                                 <MapPin className="h-2.5 w-2.5" />
                                 {o}
-                              </span>
+                              </a>
                             ))}
                           </div>
                         ) : t.cityWide ? (

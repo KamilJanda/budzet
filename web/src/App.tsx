@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import {
   Building2,
   ClipboardList,
@@ -12,14 +12,14 @@ import {
 } from "lucide-react";
 import { useBudgetData } from "./hooks/useBudgetData";
 import { KpiStrip } from "./components/KpiStrip";
+import { CopyLinkButton } from "./components/CopyLinkButton";
 import { SankeyView } from "./views/SankeyView";
 import { ExpendituresView } from "./views/ExpendituresView";
 import { InvestmentsView } from "./views/InvestmentsView";
 import { TasksView } from "./views/TasksView";
 import { SchoolsView } from "./views/SchoolsView";
 import { DistrictsView } from "./views/DistrictsView";
-
-type TabId = "sankey" | "expenditures" | "investments" | "tasks" | "schools" | "districts";
+import { buildHashUrl, useHashRoute, type TabId } from "./utils/urlState";
 
 const TABS: Array<{ id: TabId; label: string; icon: typeof GitFork }> = [
   { id: "sankey", label: "Przepływy (Sankey)", icon: GitFork },
@@ -32,7 +32,7 @@ const TABS: Array<{ id: TabId; label: string; icon: typeof GitFork }> = [
 
 export default function App() {
   const { data, loading, error, loadFromFile, resetToDefault, isCustomFile } = useBudgetData();
-  const [activeTab, setActiveTab] = useState<TabId>("sankey");
+  const { route, navigate } = useHashRoute();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   if (loading) {
@@ -61,6 +61,8 @@ export default function App() {
     );
   }
 
+  const activeTab = route.tab;
+
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
       {/* Sticky top header */}
@@ -68,15 +70,23 @@ export default function App() {
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
           <div className="flex flex-wrap items-center justify-between gap-3 py-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white shadow-xs">
+              <a
+                href={buildHashUrl("sankey")}
+                onClick={(e) => {
+                  e.preventDefault();
+                  navigate("sankey");
+                }}
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-sm font-bold text-white shadow-xs transition hover:bg-sky-700"
+                title="Wróć na stronę główną (Przepływy)"
+              >
                 {String(data.meta.year).slice(-2)}
-              </div>
+              </a>
               <div>
                 <div className="flex items-center gap-2">
                   <h1 className="text-base font-bold tracking-tight text-slate-900 sm:text-lg">
                     Budżet Miasta {data.meta.city} — {data.meta.year}
                   </h1>
-                  <span className="hidden rounded-full bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 border border-amber-200/80 sm:inline-block">
+                  <span className="hidden rounded-full border border-amber-200/80 bg-amber-50 px-2 py-0.5 text-[10.5px] font-semibold text-amber-800 sm:inline-block">
                     Projekt / Załączniki ({data.meta.pages} str.)
                   </span>
                 </div>
@@ -101,6 +111,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              <CopyLinkButton />
               <input
                 ref={fileInputRef}
                 type="file"
@@ -134,16 +145,20 @@ export default function App() {
             </div>
           </div>
 
-          {/* Navigation tabs */}
+          {/* Navigation tabs (real anchor links for right-click -> copy link / open in new tab) */}
           <nav className="-mb-px flex gap-1 overflow-x-auto">
             {TABS.map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (
-                <button
+                <a
                   key={tab.id}
-                  type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  href={buildHashUrl(tab.id)}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    navigate(tab.id);
+                  }}
                   className={`inline-flex shrink-0 items-center gap-1.5 border-b-2 px-3.5 py-2.5 text-xs font-semibold transition ${
                     isActive
                       ? "border-sky-600 text-sky-700"
@@ -156,7 +171,7 @@ export default function App() {
                     : tab.id === "districts"
                       ? `${tab.label} (${data.districts.osiedla.length})`
                       : tab.label}
-                </button>
+                </a>
               );
             })}
           </nav>
@@ -167,15 +182,27 @@ export default function App() {
       <main className="mx-auto max-w-[1440px] space-y-5 px-4 pt-5 sm:px-6">
         <KpiStrip
           data={data}
-          onJumpToView={(view) => setActiveTab(view as TabId)}
+          onJumpToView={(view) => navigate(view as TabId)}
         />
 
-        {activeTab === "sankey" && <SankeyView data={data} />}
-        {activeTab === "expenditures" && <ExpendituresView data={data} />}
-        {activeTab === "investments" && <InvestmentsView data={data} />}
-        {activeTab === "tasks" && <TasksView data={data} />}
-        {activeTab === "schools" && <SchoolsView data={data} />}
-        {activeTab === "districts" && <DistrictsView data={data} />}
+        {activeTab === "sankey" && (
+          <SankeyView data={data} route={route} navigate={navigate} />
+        )}
+        {activeTab === "expenditures" && (
+          <ExpendituresView data={data} route={route} navigate={navigate} />
+        )}
+        {activeTab === "investments" && (
+          <InvestmentsView data={data} route={route} navigate={navigate} />
+        )}
+        {activeTab === "tasks" && (
+          <TasksView data={data} route={route} navigate={navigate} />
+        )}
+        {activeTab === "schools" && (
+          <SchoolsView data={data} route={route} navigate={navigate} />
+        )}
+        {activeTab === "districts" && (
+          <DistrictsView data={data} route={route} navigate={navigate} />
+        )}
       </main>
     </div>
   );

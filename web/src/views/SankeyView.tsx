@@ -15,6 +15,7 @@ import {
   type SankeyLinkInput,
   type SankeyNodeInput,
 } from "../components/SankeyDiagram";
+import { CopyLinkButton } from "../components/CopyLinkButton";
 import {
   ECON_GROUP_META,
   REVENUE_COLORS,
@@ -25,6 +26,7 @@ import {
   getDzialColor,
   titleCaseDzial,
 } from "../utils/format";
+import { slugifyPl, type HashRoute, type NavigateFn } from "../utils/urlState";
 
 type ScopeFilter = "all" | "gmina" | "powiat";
 type KindFilter = "all" | "current" | "capital";
@@ -32,7 +34,7 @@ type FourthColMode = "economic" | "kind" | "none";
 
 type DrillSelection =
   | null
-  | { type: "revenue_subgroup"; subgroupName: string; label: string }
+  | { type: "revenue_subgroup"; subgroupName: string; label: string; slug: string }
   | { type: "revenue_category"; categoryId: string; label: string }
   | { type: "revenue_pit_cit"; which: "pit" | "cit" }
   | { type: "deficit" }
@@ -41,6 +43,8 @@ type DrillSelection =
 
 interface SankeyViewProps {
   data: BudgetDataset;
+  route: HashRoute;
+  navigate: NavigateFn;
 }
 
 function pickRevAmount(a: RevenueAmounts, scope: ScopeFilter, kind: KindFilter): number {
@@ -100,12 +104,110 @@ function getDzialEconBreakdown(
   return out;
 }
 
-export function SankeyView({ data }: SankeyViewProps) {
-  const [scope, setScope] = useState<ScopeFilter>("all");
-  const [kind, setKind] = useState<KindFilter>("all");
-  const [fourthCol, setFourthCol] = useState<FourthColMode>("economic");
-  const [topN, setTopN] = useState<number>(10);
-  const [drill, setDrill] = useState<DrillSelection>(null);
+export function SankeyView({ data, route, navigate }: SankeyViewProps) {
+  const rawScope = route.params.get("szczebel");
+  const scope: ScopeFilter =
+    rawScope === "gmina" || rawScope === "powiat" ? rawScope : "all";
+
+  const rawKind = route.params.get("typ");
+  const kind: KindFilter =
+    rawKind === "current" || rawKind === "biezace"
+      ? "current"
+      : rawKind === "capital" || rawKind === "majatkowe"
+        ? "capital"
+        : "all";
+
+  const rawFourth = route.params.get("kol4");
+  const fourthCol: FourthColMode =
+    rawFourth === "kind" || rawFourth === "none" ? rawFourth : "economic";
+
+  const rawTop = Number(route.params.get("top"));
+  const topN = [8, 10, 14, 25].includes(rawTop) ? rawTop : 10;
+
+  const filterParams = (overrides?: {
+    scope?: ScopeFilter;
+    kind?: KindFilter;
+    fourthCol?: FourthColMode;
+    topN?: number;
+  }) => {
+    const s = overrides?.scope ?? scope;
+    const k = overrides?.kind ?? kind;
+    const f = overrides?.fourthCol ?? fourthCol;
+    const t = overrides?.topN ?? topN;
+    return {
+      szczebel: s !== "all" ? s : null,
+      typ: k === "current" ? "biezace" : k === "capital" ? "majatkowe" : null,
+      kol4: f !== "economic" ? f : null,
+      top: t !== 10 ? t : null,
+    };
+  };
+
+  // Resolve drill-down selection from URL hash segments:
+  // #/przeplywy/dzial/801 | #/przeplywy/deficyt | #/przeplywy/dochody/pit | #/przeplywy/pozostale
+  const drill = useMemo<DrillSelection>(() => {
+    const [seg0, seg1] = route.segments;
+    if (!seg0) return null;
+    const s0 = seg0.toLowerCase();
+    if (s0 === "deficyt" || s0 === "deficit") return { type: "deficit" };
+    if (s0 === "dzial" && seg1) {
+      const found = data.expenditures.dzialy.find((d) => d.code === seg1);
+      if (found) return { type: "dzial", code: found.code };
+    }
+    if (s0 === "pozostale" && seg1) {
+      return { type: "other_dzialy", codes: seg1.split(",").filter(Boolean) };
+    }
+    if (s0 === "dochody" && seg1) {
+      const s1 = seg1.toLowerCase();
+      if (s1 === "pit" || s1 === "cit") return { type: "revenue_pit_cit", which: s1 };
+      const ownCat = data.revenues.categories.find((c) => c.id === "dochody_wlasne");
+      const subMatch = ownCat?.subgroups.find(
+        (sub) => slugifyPl(sub.name) === slugifyPl(seg1) || sub.name.toLowerCase().includes(s1),
+      );
+      if (subMatch) {
+        return {
+          type: "revenue_subgroup",
+          subgroupName: subMatch.name,
+          label: subMatch.name,
+          slug: slugifyPl(subMatch.name),
+        };
+      }
+      const catMatch = data.revenues.categories.find(
+        (c) => c.id === s1 || slugifyPl(c.name) === slugifyPl(seg1),
+      );
+      if (catMatch) {
+        return { type: "revenue_category", categoryId: catMatch.id, label: catMatch.name };
+      }
+    }
+    return null;
+  }, [route.segments, data]);
+
+  const navigateDrill = (next: DrillSelection) => {
+    const params = filterParams();
+    if (!next) {
+      navigate("sankey", [], params);
+    } else if (next.type === "deficit") {
+      navigate("sankey", ["deficyt"], params);
+    } else if (next.type === "dzial") {
+      navigate("sankey", ["dzial", next.code], params);
+    } else if (next.type === "other_dzialy") {
+      navigate("sankey", ["pozostale", next.codes.join(",")], params);
+    } else if (next.type === "revenue_pit_cit") {
+      navigate("sankey", ["dochody", next.which], params);
+    } else if (next.type === "revenue_subgroup") {
+      navigate("sankey", ["dochody", next.slug], params);
+    } else if (next.type === "revenue_category") {
+      navigate("sankey", ["dochody", next.categoryId], params);
+    }
+  };
+
+  const setScope = (v: ScopeFilter) =>
+    navigate("sankey", route.segments, filterParams({ scope: v }), { replace: true });
+  const setKind = (v: KindFilter) =>
+    navigate("sankey", route.segments, filterParams({ kind: v }), { replace: true });
+  const setFourthCol = (v: FourthColMode) =>
+    navigate("sankey", route.segments, filterParams({ fourthCol: v }), { replace: true });
+  const setTopN = (v: number) =>
+    navigate("sankey", route.segments, filterParams({ topN: v }), { replace: true });
 
   // Build top-level Sankey graph
   const mainGraph = useMemo(() => {
@@ -152,7 +254,12 @@ export function SankeyView({ data }: SankeyViewProps) {
             label: "Podatki lokalne",
             value: pickRevAmount(sub.amounts, scope, kind),
             color: REVENUE_COLORS.podatki,
-            drill: { type: "revenue_subgroup", subgroupName: sub.name, label: "Podatki lokalne" },
+            drill: {
+              type: "revenue_subgroup",
+              subgroupName: sub.name,
+              label: "Podatki lokalne",
+              slug: slugifyPl(sub.name),
+            },
           });
         } else if (low.includes("opłat")) {
           revSources.push({
@@ -160,7 +267,12 @@ export function SankeyView({ data }: SankeyViewProps) {
             label: "Opłaty lokalne",
             value: pickRevAmount(sub.amounts, scope, kind),
             color: REVENUE_COLORS.oplaty,
-            drill: { type: "revenue_subgroup", subgroupName: sub.name, label: "Opłaty lokalne" },
+            drill: {
+              type: "revenue_subgroup",
+              subgroupName: sub.name,
+              label: "Opłaty lokalne",
+              slug: slugifyPl(sub.name),
+            },
           });
         } else if (low.includes("majątku")) {
           revSources.push({
@@ -168,7 +280,12 @@ export function SankeyView({ data }: SankeyViewProps) {
             label: "Dochody z majątku",
             value: pickRevAmount(sub.amounts, scope, kind),
             color: REVENUE_COLORS.majatek,
-            drill: { type: "revenue_subgroup", subgroupName: sub.name, label: "Dochody z majątku" },
+            drill: {
+              type: "revenue_subgroup",
+              subgroupName: sub.name,
+              label: "Dochody z majątku",
+              slug: slugifyPl(sub.name),
+            },
           });
         } else if (low.includes("usług")) {
           revSources.push({
@@ -176,7 +293,12 @@ export function SankeyView({ data }: SankeyViewProps) {
             label: "Dochody z usług",
             value: pickRevAmount(sub.amounts, scope, kind),
             color: REVENUE_COLORS.uslugi,
-            drill: { type: "revenue_subgroup", subgroupName: sub.name, label: "Dochody z usług" },
+            drill: {
+              type: "revenue_subgroup",
+              subgroupName: sub.name,
+              label: "Dochody z usług",
+              slug: slugifyPl(sub.name),
+            },
           });
         } else {
           revSources.push({
@@ -188,6 +310,7 @@ export function SankeyView({ data }: SankeyViewProps) {
               type: "revenue_subgroup",
               subgroupName: sub.name,
               label: "Pozostałe dochody własne",
+              slug: slugifyPl(sub.name),
             },
           });
         }
@@ -398,7 +521,7 @@ export function SankeyView({ data }: SankeyViewProps) {
   const handleNodeClick = (node: SankeyNodeInput) => {
     const targetDrill = node.meta?.drill as DrillSelection | undefined;
     if (targetDrill) {
-      setDrill(targetDrill);
+      navigateDrill(targetDrill);
     }
   };
 
@@ -543,8 +666,8 @@ export function SankeyView({ data }: SankeyViewProps) {
           drill={drill}
           scope={scope}
           kind={kind}
-          onBack={() => setDrill(null)}
-          onSelectDzial={(code) => setDrill({ type: "dzial", code })}
+          onBack={() => navigateDrill(null)}
+          onSelectDzial={(code) => navigateDrill({ type: "dzial", code })}
         />
       )}
     </div>
@@ -1153,25 +1276,28 @@ function RevenueLineRow({ item, depth }: { item: RevenueLineItem; depth: number 
 
 function Breadcrumb({ trail, onBack }: { trail: string[]; onBack: () => void }) {
   return (
-    <div className="flex items-center gap-2">
-      <button
-        type="button"
-        onClick={onBack}
-        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:text-sky-700"
-      >
-        <ArrowLeft className="h-3.5 w-3.5" />
-        Wróć do pełnego diagramu
-      </button>
-      <div className="flex items-center gap-1 text-xs text-slate-500">
-        {trail.map((part, i) => (
-          <span key={i} className="flex items-center gap-1">
-            {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-300" />}
-            <span className={i === trail.length - 1 ? "font-semibold text-slate-800" : ""}>
-              {part}
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 shadow-xs transition hover:border-sky-300 hover:text-sky-700"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          Wróć do pełnego diagramu
+        </button>
+        <div className="flex items-center gap-1 text-xs text-slate-500">
+          {trail.map((part, i) => (
+            <span key={i} className="flex items-center gap-1">
+              {i > 0 && <ChevronRight className="h-3.5 w-3.5 text-slate-300" />}
+              <span className={i === trail.length - 1 ? "font-semibold text-slate-800" : ""}>
+                {part}
+              </span>
             </span>
-          </span>
-        ))}
+          ))}
+        </div>
       </div>
+      <CopyLinkButton compact label="Kopiuj link do szczegółów" />
     </div>
   );
 }

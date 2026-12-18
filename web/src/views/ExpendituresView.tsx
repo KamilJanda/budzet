@@ -1,5 +1,5 @@
-import { Fragment, useMemo, useState } from "react";
-import { ArrowUpDown, ChevronRight, Search, TrendingDown, TrendingUp } from "lucide-react";
+import { Fragment, useEffect, useMemo, useState } from "react";
+import { ArrowUpDown, ChevronRight, GitFork, Search, TrendingDown, TrendingUp } from "lucide-react";
 import type { BudgetDataset, ExpenditureDzial, PrevYearDzial } from "../types/budget";
 import {
   formatDeltaPct,
@@ -9,19 +9,65 @@ import {
   getDzialColor,
   titleCaseDzial,
 } from "../utils/format";
+import { buildHashUrl, type HashRoute, type NavigateFn } from "../utils/urlState";
 
 type SortKey = "total" | "yoyDiff" | "yoyPct" | "capital" | "code";
 
 interface ExpendituresViewProps {
   data: BudgetDataset;
+  route: HashRoute;
+  navigate: NavigateFn;
 }
 
-export function ExpendituresView({ data }: ExpendituresViewProps) {
-  const [query, setQuery] = useState("");
-  const [sortKey, setSortKey] = useState<SortKey>("total");
-  const [sortDesc, setSortDesc] = useState(true);
-  const [expandedDzial, setExpandedDzial] = useState<Set<string>>(() => new Set(["801"]));
-  const [expandedRozdzial, setExpandedRozdzial] = useState<Set<string>>(() => new Set());
+export function ExpendituresView({ data, route, navigate }: ExpendituresViewProps) {
+  const query = route.params.get("q") ?? "";
+  const rawSort = route.params.get("sort");
+  const sortKey: SortKey =
+    rawSort === "yoyDiff" || rawSort === "yoyPct" || rawSort === "capital" || rawSort === "code"
+      ? rawSort
+      : "total";
+  const sortDesc = route.params.get("dir") !== "asc";
+  const urlDzial = route.segments[0] ?? route.params.get("dzial");
+
+  const [expandedDzial, setExpandedDzial] = useState<Set<string>>(
+    () => new Set([urlDzial || "801"]),
+  );
+  const [expandedRozdzial, setExpandedRozdzial] = useState<Set<string>>(() => {
+    const r = route.params.get("rozdzial");
+    return r ? new Set([r]) : new Set();
+  });
+
+  useEffect(() => {
+    if (urlDzial) {
+      setExpandedDzial((prev) => (prev.has(urlDzial) ? prev : new Set([...prev, urlDzial])));
+    }
+    const r = route.params.get("rozdzial");
+    if (r) {
+      setExpandedRozdzial((prev) => (prev.has(r) ? prev : new Set([...prev, r])));
+    }
+  }, [urlDzial, route.params]);
+
+  const updateParams = (
+    overrides: { q?: string; sort?: SortKey; desc?: boolean; dzial?: string | null },
+    replace = true,
+  ) => {
+    const nextQ = overrides.q !== undefined ? overrides.q : query;
+    const nextSort = overrides.sort ?? sortKey;
+    const nextDesc = overrides.desc !== undefined ? overrides.desc : sortDesc;
+    const nextDzial = overrides.dzial !== undefined ? overrides.dzial : urlDzial;
+    navigate(
+      "expenditures",
+      nextDzial ? [nextDzial] : [],
+      {
+        q: nextQ || null,
+        sort: nextSort !== "total" ? nextSort : null,
+        dir: !nextDesc ? "asc" : null,
+      },
+      { replace },
+    );
+  };
+
+  const setQuery = (v: string) => updateParams({ q: v }, true);
 
   const prevMap = useMemo(() => {
     const m = new Map<string, PrevYearDzial>();
@@ -81,11 +127,8 @@ export function ExpendituresView({ data }: ExpendituresViewProps) {
   }, [data.expenditures.dzialy, prevMap]);
 
   const toggleSort = (key: SortKey) => {
-    if (sortKey === key) setSortDesc((d) => !d);
-    else {
-      setSortKey(key);
-      setSortDesc(key !== "code");
-    }
+    if (sortKey === key) updateParams({ desc: !sortDesc }, true);
+    else updateParams({ sort: key, desc: key !== "code" }, true);
   };
 
   const toggleDzial = (code: string) => {
@@ -95,6 +138,7 @@ export function ExpendituresView({ data }: ExpendituresViewProps) {
       else next.add(code);
       return next;
     });
+    updateParams({ dzial: expandedDzial.has(code) ? null : code }, true);
   };
 
   const toggleRoz = (code: string) => {
@@ -267,6 +311,21 @@ export function ExpendituresView({ data }: ExpendituresViewProps) {
                           <span className="text-[11px] text-slate-400">
                             ({dz.rozdzialy.length})
                           </span>
+                          <a
+                            href={buildHashUrl("sankey", ["dzial", dz.code])}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                                return;
+                              e.preventDefault();
+                              navigate("sankey", ["dzial", dz.code]);
+                            }}
+                            title={`Otwórz przepływ Sankey dla działu ${dz.code}`}
+                            className="ml-1 inline-flex items-center gap-0.5 rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[10px] font-medium text-slate-500 transition hover:border-sky-300 hover:text-sky-700"
+                          >
+                            <GitFork className="h-2.5 w-2.5" />
+                            Sankey
+                          </a>
                         </div>
                       </td>
                       <td

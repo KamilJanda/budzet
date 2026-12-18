@@ -1,26 +1,42 @@
-import { useMemo, useState } from "react";
-import { MapPin, Search } from "lucide-react";
+import { useEffect, useMemo, useRef } from "react";
+import { ArrowUpRight, MapPin, Search } from "lucide-react";
 import type { BudgetDataset, MultiyearTask } from "../types/budget";
+import { CopyLinkButton } from "../components/CopyLinkButton";
 import { formatPlnCompact, formatPlnExact } from "../utils/format";
+import {
+  buildFullShareUrl,
+  buildHashUrl,
+  matchBySlug,
+  slugifyPl,
+  type HashRoute,
+  type NavigateFn,
+} from "../utils/urlState";
 
 interface DistrictsViewProps {
   data: BudgetDataset;
+  route: HashRoute;
+  navigate: NavigateFn;
 }
 
 interface EnrichedDistrict {
   name: string;
+  slug: string;
   councilAmount: number;
   investTotalAllYears: number;
   investCurrentYear: number;
   projects: Array<MultiyearTask & { programCode: string; programName: string }>;
 }
 
-export function DistrictsView({ data }: DistrictsViewProps) {
-  const [query, setQuery] = useState("");
-  const [sortBy, setSortBy] = useState<"invest" | "council" | "name">("invest");
-  const [selectedName, setSelectedName] = useState<string | null>(null);
+type DistrictSort = "invest" | "council" | "name";
+
+export function DistrictsView({ data, route, navigate }: DistrictsViewProps) {
+  const query = route.params.get("q") ?? "";
+  const rawSort = route.params.get("sort");
+  const sortBy: DistrictSort =
+    rawSort === "council" || rawSort === "name" ? rawSort : "invest";
 
   const budgetYearStr = String(data.meta.year);
+  const selectedRowRef = useRef<HTMLAnchorElement | null>(null);
 
   const enriched = useMemo<EnrichedDistrict[]>(() => {
     const projectMap = new Map<
@@ -50,6 +66,7 @@ export function DistrictsView({ data }: DistrictsViewProps) {
       }, 0);
       return {
         name: d.name,
+        slug: slugifyPl(d.name),
         councilAmount: d.amount,
         investTotalAllYears,
         investCurrentYear,
@@ -60,7 +77,11 @@ export function DistrictsView({ data }: DistrictsViewProps) {
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q ? enriched.filter((e) => e.name.toLowerCase().includes(q)) : [...enriched];
+    const list = q
+      ? enriched.filter(
+          (e) => e.name.toLowerCase().includes(q) || e.slug.includes(slugifyPl(q)),
+        )
+      : [...enriched];
     list.sort((a, b) => {
       if (sortBy === "invest") return b.investTotalAllYears - a.investTotalAllYears;
       if (sortBy === "council") return b.councilAmount - a.councilAmount;
@@ -69,14 +90,33 @@ export function DistrictsView({ data }: DistrictsViewProps) {
     return list;
   }, [enriched, query, sortBy]);
 
+  const rawDistrictParam = route.segments[0] ?? route.params.get("osiedle");
+
   const active = useMemo(() => {
-    if (!filtered.length) return null;
-    if (selectedName) {
-      const found = filtered.find((e) => e.name === selectedName);
-      if (found) return found;
+    const matchedAll = matchBySlug(enriched, rawDistrictParam, (e) => e.name);
+    if (matchedAll) return matchedAll;
+    return filtered[0] ?? enriched[0] ?? null;
+  }, [enriched, filtered, rawDistrictParam]);
+
+  // Scroll deep-linked osiedle into view in the sidebar list
+  useEffect(() => {
+    if (rawDistrictParam && selectedRowRef.current) {
+      selectedRowRef.current.scrollIntoView({ block: "nearest", behavior: "smooth" });
     }
-    return filtered[0];
-  }, [filtered, selectedName]);
+  }, [rawDistrictParam]);
+
+  const buildParams = (next: { q?: string; sort?: DistrictSort }) => {
+    const nextQ = next.q !== undefined ? next.q : query;
+    const nextSort = next.sort !== undefined ? next.sort : sortBy;
+    return {
+      q: nextQ || null,
+      sort: nextSort !== "invest" ? nextSort : null,
+    };
+  };
+
+  const selectDistrict = (d: EnrichedDistrict) => {
+    navigate("districts", [d.slug], buildParams({}));
+  };
 
   const maxInvest = Math.max(...enriched.map((e) => e.investTotalAllYears), 1);
 
@@ -86,7 +126,7 @@ export function DistrictsView({ data }: DistrictsViewProps) {
       <div className="grid gap-3 md:grid-cols-3">
         <div className="rounded-xl border border-slate-200/90 bg-white p-4 shadow-xs">
           <div className="text-xs font-medium text-slate-500">
-            Środki na działalność 48 Rad Osiedli (Zał. 9)
+            Środki na działalność {data.districts.osiedla.length} Rad Osiedli (Zał. 9)
           </div>
           <div className="mt-1 text-lg font-bold text-slate-900 font-mono-num">
             {formatPlnExact(data.districts.osiedlaTotal)}
@@ -130,13 +170,20 @@ export function DistrictsView({ data }: DistrictsViewProps) {
               <input
                 type="text"
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                placeholder="Znajdź swoje osiedle (np. Krzyki, Leśnica, Ołbin, Jagodno)..."
+                onChange={(e) =>
+                  navigate(
+                    "districts",
+                    rawDistrictParam && active ? [active.slug] : [],
+                    buildParams({ q: e.target.value }),
+                    { replace: true },
+                  )
+                }
+                placeholder="Znajdź swoje osiedle (np. Krzyki, Leśnica, Ołbin, Nadodrze)..."
                 className="w-full rounded-lg border border-slate-200 bg-slate-50 py-1.5 pr-3 pl-8 text-xs focus:border-sky-400 focus:bg-white focus:outline-none"
               />
             </div>
             <div className="flex items-center gap-1 text-[11px]">
-              <span className="text-slate-400 mr-1">Sortuj:</span>
+              <span className="mr-1 text-slate-400">Sortuj:</span>
               {(
                 [
                   ["invest", "Inwestycje wieloletnie"],
@@ -147,9 +194,18 @@ export function DistrictsView({ data }: DistrictsViewProps) {
                 <button
                   key={k}
                   type="button"
-                  onClick={() => setSortBy(k)}
+                  onClick={() =>
+                    navigate(
+                      "districts",
+                      rawDistrictParam && active ? [active.slug] : [],
+                      buildParams({ sort: k }),
+                      { replace: true },
+                    )
+                  }
                   className={`rounded-md px-2 py-0.5 font-medium transition ${
-                    sortBy === k ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                    sortBy === k
+                      ? "bg-slate-900 text-white"
+                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
                   }`}
                 >
                   {lbl}
@@ -162,12 +218,18 @@ export function DistrictsView({ data }: DistrictsViewProps) {
             {filtered.map((d) => {
               const isSel = active?.name === d.name;
               const barW = (d.investTotalAllYears / maxInvest) * 100;
+              const href = buildHashUrl("districts", [d.slug], buildParams({}));
               return (
-                <button
+                <a
                   key={d.name}
-                  type="button"
-                  onClick={() => setSelectedName(d.name)}
-                  className={`w-full px-4 py-2.5 text-left transition ${
+                  ref={isSel ? selectedRowRef : null}
+                  href={href}
+                  onClick={(e) => {
+                    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+                    e.preventDefault();
+                    selectDistrict(d);
+                  }}
+                  className={`block w-full px-4 py-2.5 text-left transition ${
                     isSel ? "bg-emerald-50/80" : "hover:bg-slate-50"
                   }`}
                 >
@@ -200,7 +262,7 @@ export function DistrictsView({ data }: DistrictsViewProps) {
                       />
                     </div>
                   )}
-                </button>
+                </a>
               );
             })}
           </div>
@@ -212,11 +274,40 @@ export function DistrictsView({ data }: DistrictsViewProps) {
             <>
               <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-200 pb-4">
                 <div>
-                  <div className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
-                    <MapPin className="h-3 w-3" />
-                    Osiedle Wrocławia
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[11px] font-semibold text-emerald-700">
+                      <MapPin className="h-3 w-3" />
+                      Osiedle Wrocławia
+                    </span>
+                    <CopyLinkButton
+                      compact
+                      label="Kopiuj link do osiedla"
+                      url={buildFullShareUrl("districts", [active.slug])}
+                      title={`Skopiuj bezpośredni link do osiedla ${active.name}`}
+                    />
+                    {active.projects.length > 0 && (
+                      <a
+                        href={buildHashUrl("investments", [], {
+                          tryb: "wieloletnie",
+                          osiedle: active.slug,
+                        })}
+                        onClick={(e) => {
+                          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0)
+                            return;
+                          e.preventDefault();
+                          navigate("investments", [], {
+                            tryb: "wieloletnie",
+                            osiedle: active.slug,
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600 transition hover:border-sky-300 hover:bg-white hover:text-sky-700"
+                      >
+                        <span>W tabeli WPI</span>
+                        <ArrowUpRight className="h-3 w-3" />
+                      </a>
+                    )}
                   </div>
-                  <h3 className="mt-1.5 text-lg font-bold text-slate-900">{active.name}</h3>
+                  <h3 className="mt-2 text-lg font-bold text-slate-900">{active.name}</h3>
                 </div>
                 <div className="flex gap-4 text-right">
                   <div>
@@ -274,14 +365,14 @@ export function DistrictsView({ data }: DistrictsViewProps) {
                             return (
                               <span
                                 key={yr}
-                                className="rounded-md bg-white px-2 py-0.5 font-mono-num text-slate-700 border border-slate-200"
+                                className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono-num text-slate-700"
                               >
                                 {yr}: <strong>{formatPlnCompact(v)}</strong>
                               </span>
                             );
                           })}
                           {p.afterLastYearOwn > 0 && (
-                            <span className="rounded-md bg-white px-2 py-0.5 font-mono-num text-slate-600 border border-slate-200">
+                            <span className="rounded-md border border-slate-200 bg-white px-2 py-0.5 font-mono-num text-slate-600">
                               {data.multiyearPrograms.afterYearLabel}:{" "}
                               <strong>{formatPlnCompact(p.afterLastYearOwn)}</strong>
                             </span>

@@ -1,22 +1,34 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useMemo } from "react";
 import { ArrowUpDown, ChevronRight, GraduationCap, Search } from "lucide-react";
 import type { BudgetDataset } from "../types/budget";
 import { formatPct, formatPlnCompact, formatPlnExact } from "../utils/format";
+import {
+  matchBySlug,
+  slugifyPl,
+  type HashRoute,
+  type NavigateFn,
+} from "../utils/urlState";
 
 type SortKey = "total" | "wages" | "wageShare" | "building" | "name";
 
 interface SchoolsViewProps {
   data: BudgetDataset;
+  route: HashRoute;
+  navigate: NavigateFn;
 }
 
-export function SchoolsView({ data }: SchoolsViewProps) {
-  const [query, setQuery] = useState("");
-  const [category, setCategory] = useState("all");
-  const [sortKey, setSortKey] = useState<SortKey>("total");
-  const [sortDesc, setSortDesc] = useState(true);
-  const [expandedIdx, setExpandedIdx] = useState<number | null>(null);
-
+export function SchoolsView({ data, route, navigate }: SchoolsViewProps) {
   const { schools } = data;
+  const query = route.params.get("q") ?? "";
+  const rawCat = route.params.get("kategoria") ?? "all";
+  const rawSort = route.params.get("sort");
+  const sortKey: SortKey =
+    rawSort === "wages" || rawSort === "wageShare" || rawSort === "building" || rawSort === "name"
+      ? rawSort
+      : "total";
+  const sortDesc = route.params.get("dir") !== "asc";
+  const rawSchool = route.params.get("placowka") ?? route.segments[0];
+  const expandedIdx = rawSchool && /^\d+$/.test(rawSchool) ? Number(rawSchool) : null;
 
   const categoryStats = useMemo(() => {
     const map = new Map<string, { count: number; total: number; wages: number }>();
@@ -31,6 +43,44 @@ export function SchoolsView({ data }: SchoolsViewProps) {
       .map(([name, st]) => ({ name, ...st }))
       .sort((a, b) => b.total - a.total);
   }, [schools.items]);
+
+  const category =
+    rawCat === "all"
+      ? "all"
+      : matchBySlug(categoryStats, rawCat, (c) => c.name)?.name ?? "all";
+
+  const updateUrl = (
+    overrides: {
+      q?: string;
+      category?: string;
+      sort?: SortKey;
+      desc?: boolean;
+      expanded?: number | null;
+    },
+    replace = false,
+  ) => {
+    const nextQ = overrides.q !== undefined ? overrides.q : query;
+    const nextCat = overrides.category !== undefined ? overrides.category : category;
+    const nextSort = overrides.sort ?? sortKey;
+    const nextDesc = overrides.desc !== undefined ? overrides.desc : sortDesc;
+    const nextExp = overrides.expanded !== undefined ? overrides.expanded : expandedIdx;
+    navigate(
+      "schools",
+      [],
+      {
+        q: nextQ || null,
+        kategoria: nextCat !== "all" ? slugifyPl(nextCat) : null,
+        sort: nextSort !== "total" ? nextSort : null,
+        dir: !nextDesc ? "asc" : null,
+        placowka: nextExp !== null ? nextExp : null,
+      },
+      { replace },
+    );
+  };
+
+  const setQuery = (v: string) => updateUrl({ q: v }, true);
+  const setCategory = (v: string) => updateUrl({ category: v });
+  const setExpandedIdx = (v: number | null) => updateUrl({ expanded: v }, true);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -53,11 +103,8 @@ export function SchoolsView({ data }: SchoolsViewProps) {
   }, [schools.items, query, category, sortKey, sortDesc]);
 
   const toggleSort = (k: SortKey) => {
-    if (sortKey === k) setSortDesc((d) => !d);
-    else {
-      setSortKey(k);
-      setSortDesc(k !== "name");
-    }
+    if (sortKey === k) updateUrl({ desc: !sortDesc }, true);
+    else updateUrl({ sort: k, desc: k !== "name" }, true);
   };
 
   return (
