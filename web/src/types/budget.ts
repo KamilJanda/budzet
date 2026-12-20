@@ -249,6 +249,7 @@ export interface PrevYearDzial {
 
 export interface PrevYearComparisonData {
   year: number;
+  basisLabel?: string | null;
   total: number;
   currentTotal: number;
   capitalTotal: number;

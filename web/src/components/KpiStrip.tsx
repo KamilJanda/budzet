@@ -137,7 +137,7 @@ export function KpiStrip({ data, onJumpToView }: KpiStripProps) {
             </span>
           </div>
           <div className="mt-1 text-[11px] text-slate-500">
-            {meta.comparisonYear}: {formatPlnCompact(summary.prevYearExpendituresTotal)}
+            {data.prevYearComparison.basisLabel ?? meta.comparisonYear}: {formatPlnCompact(summary.prevYearExpendituresTotal)}
           </div>
         </div>
 
@@ -154,7 +154,9 @@ export function KpiStrip({ data, onJumpToView }: KpiStripProps) {
             {formatPlnCompact(summary.debtTotal)}
           </div>
           <div className="mt-1 flex items-center justify-between text-[11px] text-slate-500">
-            <span>na {summary.debtAsOf}</span>
+            <span>
+              {data.debt.asOfLabel.startsWith("prognoza") ? "prognoza na" : "na"} {summary.debtAsOf}
+            </span>
             <button
               type="button"
               onClick={() => setShowAudit(true)}

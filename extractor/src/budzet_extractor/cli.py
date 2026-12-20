@@ -12,7 +12,7 @@ from .pipeline import extract_budget
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="budzet-extract",
-        description="Extract structured, reconciled JSON data from a Wrocław municipal budget PDF.",
+        description="Extract structured, reconciled JSON data from a Wrocław or Rzeszów municipal budget PDF.",
     )
     parser.add_argument("pdf", type=Path, help="Path to the municipal budget PDF.")
     parser.add_argument(
@@ -51,7 +51,7 @@ def main(argv: list[str] | None = None) -> int:
     size_kb = args.output.stat().st_size / 1024.0
 
     print(
-        f"Extracted Wrocław {dataset.meta.year} budget ({dataset.meta.pages} pages) -> {args.output} ({size_kb:.1f} KB)"
+        f"Extracted {dataset.meta.city} {dataset.meta.year} budget ({dataset.meta.pages} pages) -> {args.output} ({size_kb:.1f} KB)"
     )
     print(f"  Dochody   : {dataset.summary.revenues_total:16,.2f} zł")
     print(f"  Wydatki   : {dataset.summary.expenditures_total:16,.2f} zł")

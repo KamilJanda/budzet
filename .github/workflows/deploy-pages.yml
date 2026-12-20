@@ -44,9 +44,9 @@ jobs:
 
       - name: Export standalone site for GitHub Pages
         run: |
-          node web/scripts/export-standalone.mjs --out ../_site/index.html
+          node web/scripts/export-standalone.mjs --out ../_site/index.html --city-tabs
           mkdir -p _site/data
-          cp web/public/data/budget.json _site/data/budget.json
+          cp web/public/data/*.json _site/data/
           touch _site/.nojekyll
 
       - name: Setup Pages

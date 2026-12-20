@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { Building, ChevronDown, ChevronRight, HandCoins, Landmark, Search } from "lucide-react";
 import type { BudgetDataset } from "../types/budget";
 import { CopyLinkButton } from "../components/CopyLinkButton";
-import { formatPct, formatPlnCompact, formatPlnExact, titleCaseDzial } from "../utils/format";
+import { formatPct, formatPlnCompact, formatPlnExact, sourceLabels, titleCaseDzial } from "../utils/format";
 import {
   buildFullShareUrl,
   matchBySlug,
@@ -150,7 +150,7 @@ export function TasksView({ data, route, navigate }: TasksViewProps) {
             }`}
           >
             <HandCoins className="h-3.5 w-3.5" />
-            Dotacje (Zał. 4 • {formatPlnCompact(grants.totals.total)})
+            Dotacje ({sourceLabels(data.meta.city).grants} • {formatPlnCompact(grants.totals.total)})
           </button>
         </div>
 
@@ -393,7 +393,7 @@ export function TasksView({ data, route, navigate }: TasksViewProps) {
               {
                 label: "Sektor fin. publ. — podmiotowe",
                 val: grants.totals.publicPodmiotowe,
-                hint: "instytucje kultury (teatry, muzea, NFM)",
+                hint: "m.in. instytucje kultury (teatry, muzea)",
               },
               {
                 label: "Sektor fin. publ. — celowe",

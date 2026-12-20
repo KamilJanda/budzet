@@ -318,6 +318,7 @@ class PrevYearDzial(CamelModel):
 
 class PrevYearComparisonData(CamelModel):
     year: int
+    basis_label: str | None = None
     total: float
     current_total: float
     capital_total: float

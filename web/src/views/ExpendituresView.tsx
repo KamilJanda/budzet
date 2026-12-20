@@ -255,7 +255,7 @@ export function ExpendituresView({ data, route, navigate }: ExpendituresViewProp
                     <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
-                <th className="py-2.5 pr-3 text-right font-medium">Wyk. {prevYear}</th>
+                <th className="py-2.5 pr-3 text-right font-medium">{data.prevYearComparison.basisLabel ?? `Wyk. ${prevYear}`}</th>
                 <th className="py-2.5 pr-3 text-right font-medium">
                   <button
                     type="button"
