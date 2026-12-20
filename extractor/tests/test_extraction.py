@@ -128,3 +128,15 @@ def test_tasks_schools_and_multiyear(dataset) -> None:
         "Jerzmanowo-Jarnołtów-Strachowice-Osiniec",
         "Zacisze-Zalesie-Szczytniki",
     }
+
+
+def test_rzeszow_budget_reconciles() -> None:
+    pdf = next(REPO_ROOT.glob("*Rzeszow*.pdf"), None)
+    if pdf is None:
+        pytest.skip("Rzeszów PDF not present")
+    ds = extract_budget(pdf)
+    assert [c for c in ds.meta.validation.checks if not c.passed] == []
+    assert (ds.meta.city, ds.meta.year) == ("Rzeszów", 2027)
+    assert ds.summary.revenues_total == 2_828_363_298
+    assert ds.summary.expenditures_total == 2_934_929_199
+    assert ds.summary.deficit == 106_565_901

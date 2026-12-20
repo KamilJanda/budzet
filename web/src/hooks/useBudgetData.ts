@@ -4,6 +4,7 @@ import type { BudgetDataset } from "../types/budget";
 declare global {
   interface Window {
     __BUDGET_DATA__?: BudgetDataset;
+    __CITY_TABS__?: boolean;
   }
 }
 
@@ -16,16 +17,28 @@ interface UseBudgetResult {
   isCustomFile: boolean;
 }
 
+/** City from `?city=rzeszow` (./data/budget-rzeszow.json); null means the default dataset. */
+function requestedCity(): string | null {
+  const city = new URLSearchParams(window.location.search).get("city");
+  return city && /^[a-z-]+$/.test(city) ? city : null;
+}
+
+/** Data inlined by export-standalone.mjs; it only stands in for the default dataset. */
+function embeddedData(): BudgetDataset | null {
+  return requestedCity() ? null : (window.__BUDGET_DATA__ ?? null);
+}
+
 export function useBudgetData(): UseBudgetResult {
-  const embedded = typeof window !== "undefined" ? window.__BUDGET_DATA__ ?? null : null;
+  const embedded = embeddedData();
   const [data, setData] = useState<BudgetDataset | null>(embedded);
   const [loading, setLoading] = useState(embedded === null);
   const [error, setError] = useState<string | null>(null);
   const [isCustomFile, setIsCustomFile] = useState(false);
 
   const fetchDefault = useCallback(async () => {
-    if (typeof window !== "undefined" && window.__BUDGET_DATA__) {
-      setData(window.__BUDGET_DATA__);
+    const inlined = embeddedData();
+    if (inlined) {
+      setData(inlined);
       setIsCustomFile(false);
       setError(null);
       setLoading(false);
@@ -34,9 +47,11 @@ export function useBudgetData(): UseBudgetResult {
     setLoading(true);
     setError(null);
     try {
-      const resp = await fetch("./data/budget.json");
+      const city = requestedCity();
+      const path = city ? `./data/budget-${city}.json` : "./data/budget.json";
+      const resp = await fetch(path);
       if (!resp.ok) {
-        throw new Error(`Nie udało się pobrać ./data/budget.json (HTTP ${resp.status})`);
+        throw new Error(`Nie udało się pobrać ${path} (HTTP ${resp.status})`);
       }
       const parsed: BudgetDataset = await resp.json();
       setData(parsed);

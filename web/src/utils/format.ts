@@ -113,6 +113,12 @@ export const ECON_GROUP_META: Record<
     kind: "current",
     color: "#ec4899",
   },
+  programy_ue: {
+    label: "Programy z udziałem środków UE (bieżące)",
+    shortLabel: "Programy UE",
+    kind: "current",
+    color: "#8b5cf6",
+  },
   obsluga_dlugu: {
     label: "Obsługa długu publicznego",
     shortLabel: "Obsługa długu",
@@ -138,6 +144,13 @@ export const ECON_GROUP_META: Record<
     color: "#f59e0b",
   },
 };
+
+/** Where each section lives in the source PDF; numbering differs between cities. */
+export function sourceLabels(city: string) {
+  return city === "Rzeszów"
+    ? { revenues: "Tabele 1.1 i 1.2", capital: "Tabela 5", financing: "Tabele 2 i 17", grants: "Zał. 1–6" }
+    : { revenues: "Załącznik nr 1", capital: "Zał. 3", financing: "Zał. 16", grants: "Zał. 4" };
+}
 
 export const REVENUE_COLORS: Record<string, string> = {
   pit: "#0d9488",

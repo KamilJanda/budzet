@@ -14,6 +14,7 @@ import {
   formatPlnCompact,
   formatPlnExact,
   getDzialColor,
+  sourceLabels,
   titleCaseDzial,
 } from "../utils/format";
 import {
@@ -323,6 +324,8 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
   }, [filteredMultiyear, data.multiyearPrograms]);
 
   const capTotals = data.capitalProjects.totals;
+  const hasFunding =
+    capTotals.cityBudget + capTotals.euFunds + capTotals.stateBudget + capTotals.otherSources > 0;
 
   return (
     <div className="space-y-4">
@@ -339,8 +342,9 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
             }`}
           >
             <Building2 className="h-3.5 w-3.5" />
-            Plan {data.meta.year} (Zał. 3 • {formatPlnCompact(capTotals.total)})
+            Plan {data.meta.year} ({sourceLabels(data.meta.city).capital} • {formatPlnCompact(capTotals.total)})
           </button>
+          {data.multiyearPrograms.years.length > 0 && (
           <button
             type="button"
             onClick={() => setSubTab("multiyear")}
@@ -355,12 +359,14 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
             {data.multiyearPrograms.years[data.multiyearPrograms.years.length - 1]}+ •{" "}
             {allMultiyearTasks.length} zadań)
           </button>
+          )}
         </div>
       </div>
 
       {subTab === "annual" ? (
         <>
           {/* Funding Mix Card */}
+          {hasFunding && (
           <div className="rounded-2xl border border-slate-200/90 bg-white p-4 shadow-xs">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-semibold text-slate-900">
@@ -413,6 +419,7 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
               ))}
             </div>
           </div>
+          )}
 
           {/* Search & Table */}
           <div className="rounded-2xl border border-slate-200/90 bg-white shadow-xs">
@@ -428,7 +435,7 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
                 />
               </div>
               <div className="flex items-center gap-1.5 text-xs">
-                {(
+                {hasFunding && (
                   [
                     ["all", "Wszystkie"],
                     ["eu", "Z funduszami UE"],
@@ -483,7 +490,7 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
                         <SortIcon active={annualSortKey === "dzial"} desc={sortDesc} />
                       </button>
                     </th>
-                    <th className="py-2.5 pr-3 text-right font-medium">
+                    {hasFunding && (<th className="py-2.5 pr-3 text-right font-medium">
                       <button
                         type="button"
                         onClick={() => toggleAnnualSort("cityBudget")}
@@ -494,8 +501,8 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
                         Budżet Miasta
                         <SortIcon active={annualSortKey === "cityBudget"} desc={sortDesc} />
                       </button>
-                    </th>
-                    <th className="py-2.5 pr-3 text-right font-medium">
+                    </th>)}
+                    {hasFunding && (<th className="py-2.5 pr-3 text-right font-medium">
                       <button
                         type="button"
                         onClick={() => toggleAnnualSort("euFunds")}
@@ -506,8 +513,8 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
                         Środki UE
                         <SortIcon active={annualSortKey === "euFunds"} desc={sortDesc} />
                       </button>
-                    </th>
-                    <th className="py-2.5 pr-3 text-right font-medium">
+                    </th>)}
+                    {hasFunding && (<th className="py-2.5 pr-3 text-right font-medium">
                       <button
                         type="button"
                         onClick={() => toggleAnnualSort("stateBudget")}
@@ -518,7 +525,7 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
                         Budżet Państwa
                         <SortIcon active={annualSortKey === "stateBudget"} desc={sortDesc} />
                       </button>
-                    </th>
+                    </th>)}
                     <th className="py-2.5 pr-4 text-right font-medium">
                       <button
                         type="button"
@@ -554,15 +561,15 @@ export function InvestmentsView({ data, route, navigate }: InvestmentsViewProps)
                           {p.dzialCode}
                         </span>
                       </td>
-                      <td className="py-2.5 pr-3 text-right font-mono-num text-slate-600">
+                      {hasFunding && (<td className="py-2.5 pr-3 text-right font-mono-num text-slate-600">
                         {p.funding.cityBudget > 0 ? formatPlnCompact(p.funding.cityBudget) : "—"}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right font-mono-num text-blue-700">
+                      </td>)}
+                      {hasFunding && (<td className="py-2.5 pr-3 text-right font-mono-num text-blue-700">
                         {p.funding.euFunds > 0 ? formatPlnCompact(p.funding.euFunds) : "—"}
-                      </td>
-                      <td className="py-2.5 pr-3 text-right font-mono-num text-amber-700">
+                      </td>)}
+                      {hasFunding && (<td className="py-2.5 pr-3 text-right font-mono-num text-amber-700">
                         {p.funding.stateBudget > 0 ? formatPlnCompact(p.funding.stateBudget) : "—"}
-                      </td>
+                      </td>)}
                       <td className="py-2.5 pr-4 text-right font-mono-num font-bold text-slate-900">
                         {formatPlnCompact(p.funding.total)}
                       </td>

@@ -5,7 +5,9 @@
  * via file:// double-click or static hosting with zero external assets.
  *
  * Usage:
- *   node scripts/export-standalone.mjs [--data public/data/budget.json] [--out ../export/budzet-wroclaw-2027.html]
+ *   node scripts/export-standalone.mjs [--data public/data/budget.json] [--out ../export/budzet-wroclaw-2027.html] [--city-tabs]
+ *
+ * --city-tabs shows the city selector; use it only when public/data/*.json is hosted next to the page.
  */
 
 import fs from "node:fs";
@@ -21,6 +23,7 @@ function parseArgs(argv) {
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === "--data" && argv[i + 1]) args.data = argv[++i];
     else if (argv[i] === "--out" && argv[i + 1]) args.out = argv[++i];
+    else if (argv[i] === "--city-tabs") args.cityTabs = true;
   }
   return args;
 }
@@ -92,7 +95,7 @@ let standalone = html
   .replace(jsMatch[0], "");
 
 const payloadScripts = [
-  `<script>window.__BUDGET_DATA__ = ${escapeInlineScript(JSON.stringify(budgetData))};</script>`,
+  `<script>window.__BUDGET_DATA__ = ${escapeInlineScript(JSON.stringify(budgetData))};${args.cityTabs ? " window.__CITY_TABS__ = true;" : ""}</script>`,
   `<script>\n${escapeInlineScript(jsContent)}\n</script>`,
 ].join("\n    ");
 

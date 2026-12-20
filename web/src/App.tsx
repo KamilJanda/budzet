@@ -1,4 +1,4 @@
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import {
   Building2,
   ClipboardList,
@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { useBudgetData } from "./hooks/useBudgetData";
 import { KpiStrip } from "./components/KpiStrip";
+import { CitySelect } from "./components/CitySelect";
 import { CopyLinkButton } from "./components/CopyLinkButton";
 import { Footer } from "./components/Footer";
 import { SankeyView } from "./views/SankeyView";
@@ -35,6 +36,12 @@ export default function App() {
   const { data, loading, error, loadFromFile, resetToDefault, isCustomFile } = useBudgetData();
   const { route, navigate } = useHashRoute();
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (data) {
+      document.title = `Budżet Miasta ${data.meta.city} ${data.meta.year} — Eksplorator przepływów`;
+    }
+  }, [data]);
 
   if (loading) {
     return (
@@ -101,7 +108,7 @@ export default function App() {
                       className="inline-flex items-center gap-1 font-medium text-sky-700 underline decoration-sky-300 underline-offset-2 hover:text-sky-900"
                       title={data.meta.sourceFile}
                     >
-                      <span>BIP Wrocław ({data.meta.sourceFile})</span>
+                      <span>BIP {data.meta.city} ({data.meta.sourceFile})</span>
                       <ExternalLink className="h-3 w-3 shrink-0" />
                     </a>
                   ) : (
@@ -112,6 +119,7 @@ export default function App() {
             </div>
 
             <div className="flex items-center gap-2">
+              <CitySelect activeCity={data.meta.city} />
               <CopyLinkButton />
               <input
                 ref={fileInputRef}
@@ -148,7 +156,7 @@ export default function App() {
 
           {/* Navigation tabs (real anchor links for right-click -> copy link / open in new tab) */}
           <nav className="-mb-px flex gap-1 overflow-x-auto">
-            {TABS.map((tab) => {
+            {TABS.filter((t) => t.id !== "districts" || data.districts.osiedla.length > 0).map((tab) => {
               const Icon = tab.icon;
               const isActive = activeTab === tab.id;
               return (

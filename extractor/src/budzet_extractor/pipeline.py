@@ -19,19 +19,23 @@ from .parsers.grants import parse_grants
 from .parsers.multiyear import parse_multiyear_programs
 from .parsers.revenues import parse_revenues
 from .parsers.schools import parse_schools
+from .rzeszow import extract_rzeszow, is_rzeszow_budget
 from .schema import BudgetDataset, BudgetMeta, BudgetSummary
 from .section_locator import locate_sections
 from .validator import validate_all
 
 
 def extract_budget(pdf_path: str | Path, source_url: str | None = None) -> BudgetDataset:
-    """Extract and validate a complete BudgetDataset from a Wrocław municipal budget PDF."""
+    """Extract and validate a complete BudgetDataset from a supported municipal budget PDF."""
     path = Path(pdf_path)
     if not path.is_file():
         raise FileNotFoundError(f"PDF file not found: {path}")
 
     doc = pymupdf.open(str(path))
     try:
+        if is_rzeszow_budget(doc):
+            return extract_rzeszow(doc, path.name, source_url)
+
         pages = len(doc)
         sm = locate_sections(doc)
 

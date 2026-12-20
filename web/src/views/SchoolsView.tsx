@@ -30,6 +30,8 @@ export function SchoolsView({ data, route, navigate }: SchoolsViewProps) {
   const rawSchool = route.params.get("placowka") ?? route.segments[0];
   const expandedIdx = rawSchool && /^\d+$/.test(rawSchool) ? Number(rawSchool) : null;
 
+  const hasBuilding = schools.columns.some((c) => c.code === "EDU/ZP02");
+
   const categoryStats = useMemo(() => {
     const map = new Map<string, { count: number; total: number; wages: number }>();
     for (const s of schools.items) {
@@ -216,7 +218,7 @@ export function SchoolsView({ data, route, navigate }: SchoolsViewProps) {
                     % płac <ArrowUpDown className="h-3 w-3" />
                   </button>
                 </th>
-                <th className="py-2.5 pr-4 text-right font-medium">
+                {hasBuilding && (<th className="py-2.5 pr-4 text-right font-medium">
                   <button
                     type="button"
                     onClick={() => toggleSort("building")}
@@ -224,7 +226,7 @@ export function SchoolsView({ data, route, navigate }: SchoolsViewProps) {
                   >
                     Budynek (EDU/ZP02) <ArrowUpDown className="h-3 w-3" />
                   </button>
-                </th>
+                </th>)}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
@@ -269,9 +271,9 @@ export function SchoolsView({ data, route, navigate }: SchoolsViewProps) {
                           </span>
                         </div>
                       </td>
-                      <td className="py-2.5 pr-4 text-right font-mono-num text-slate-600">
+                      {hasBuilding && (<td className="py-2.5 pr-4 text-right font-mono-num text-slate-600">
                         {formatPlnCompact(s.values["EDU/ZP02"] ?? 0)}
-                      </td>
+                      </td>)}
                     </tr>
                     {isOpen && (
                       <tr className="bg-slate-50/70">

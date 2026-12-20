@@ -24,6 +24,7 @@ import {
   formatPlnCompact,
   formatPlnExact,
   getDzialColor,
+  sourceLabels,
   titleCaseDzial,
 } from "../utils/format";
 import { slugifyPl, type HashRoute, type NavigateFn } from "../utils/urlState";
@@ -695,6 +696,7 @@ function DrilldownPanel({
   onBack,
   onSelectDzial,
 }: DrilldownPanelProps) {
+  const src = sourceLabels(data.meta.city);
   if (drill.type === "dzial") {
     const dzial = data.expenditures.dzialy.find((d) => d.code === drill.code);
     if (!dzial) return null;
@@ -1037,7 +1039,7 @@ function DrilldownPanel({
     return (
       <div className="space-y-4">
         <Breadcrumb
-          trail={[`Budżet ${data.meta.year}`, "Finansowanie deficytu — Przychody i Rozchody (Zał. 16)"]}
+          trail={[`Budżet ${data.meta.year}`, `Finansowanie deficytu — Przychody i Rozchody (${src.financing})`]}
           onBack={onBack}
         />
         <div className="rounded-2xl border border-slate-200/90 bg-white p-5 shadow-xs">
@@ -1047,7 +1049,7 @@ function DrilldownPanel({
             {formatPlnCompact(fin.rozchodyTotal)})
           </h2>
           <p className="mt-1 text-xs text-slate-500">
-            Miasto zaciąga nowe kredyty i pożyczki nie tylko na pokrycie bieżącego deficytu, ale
+            Miasto zaciąga nowe zobowiązania (kredyty, pożyczki, obligacje) nie tylko na pokrycie bieżącego deficytu, ale
             także na rolowanie przypadających w {data.meta.year} r. spłat wcześniejszych zobowiązań.
           </p>
           <div className="mt-4">
@@ -1061,7 +1063,7 @@ function DrilldownPanel({
           </div>
           <div className="mt-5 grid gap-4 md:grid-cols-2">
             <div className="rounded-xl border border-amber-200/80 bg-amber-50/40 p-3.5 text-xs">
-              <div className="font-semibold text-amber-900">Szczegóły przychodów (Zał. 16)</div>
+              <div className="font-semibold text-amber-900">Szczegóły przychodów ({src.financing})</div>
               <ul className="mt-2 space-y-1.5">
                 {fin.przychodyNotes.map((n, i) => (
                   <li key={i} className="flex justify-between gap-3 text-slate-700">
@@ -1177,7 +1179,7 @@ function DrilldownPanel({
           <div>
             <h2 className="text-lg font-bold text-slate-900">{title}</h2>
             <p className="text-xs text-slate-500">
-              {formatPct(total, data.summary.revenuesTotal)} wszystkich dochodów Miasta (Załącznik nr 1)
+              {formatPct(total, data.summary.revenuesTotal)} wszystkich dochodów Miasta ({src.revenues})
             </p>
           </div>
           <div className="text-right">
@@ -1223,7 +1225,7 @@ function DrilldownPanel({
 
         <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
           <Info className="h-3.5 w-3.5" />
-          <span>Kwoty pochodzą bezpośrednio z Załącznika nr 1 (Plan dochodów Miasta).</span>
+          <span>Źródło kwot: {src.revenues} (plan dochodów Miasta).</span>
         </div>
       </div>
     </div>
