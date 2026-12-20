@@ -17,9 +17,9 @@ interface UseBudgetResult {
   isCustomFile: boolean;
 }
 
-/** City from `?miasto=rzeszow` (./data/budget-rzeszow.json); null means the default dataset. */
+/** City from `?city=rzeszow` (./data/budget-rzeszow.json); null means the default dataset. */
 function requestedCity(): string | null {
-  const city = new URLSearchParams(window.location.search).get("miasto");
+  const city = new URLSearchParams(window.location.search).get("city");
   return city && /^[a-z-]+$/.test(city) ? city : null;
 }
 

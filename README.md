@@ -21,11 +21,11 @@ pnpm --dir web dev
 pnpm --dir web export:standalone
 ```
 
-Ekstraktor rozpoznaje też projekt budżetu Rzeszowa. Dane innego miasta zapisz jako `web/public/data/budget-<miasto>.json` i otwórz z parametrem `?miasto=<miasto>`. Listę miast w nagłówku definiuje `web/src/components/CitySelect.tsx`.
+Ekstraktor rozpoznaje też projekt budżetu Rzeszowa. Dane innego miasta zapisz jako `web/public/data/budget-<miasto>.json` i otwórz z parametrem `?city=<miasto>`. Listę miast w nagłówku definiuje `web/src/components/CitySelect.tsx`.
 
 ```zsh
 uv --directory extractor run budzet-extract ../<budzet_rzeszowa>.pdf -o ../web/public/data/budget-rzeszow.json --strict
-# potem: http://localhost:5173/?miasto=rzeszow
+# potem: http://localhost:5173/?city=rzeszow
 ```
 
 Eksport zapisuje jeden samowystarczalny plik w `export/budzet-wroclaw-<rok>.html` (z osadzonym kodem, stylami oraz pełnym `budget.json`). Możesz go wysłać mailem, otworzyć bezpośrednio z dysku lub wrzucić na dowolny statyczny hosting.

@@ -20,7 +20,7 @@ export function CitySelect({ activeCity }: { activeCity: string }) {
         value={active?.slug ?? ""}
         onChange={(e) => {
           const slug = e.target.value;
-          window.location.assign(`${window.location.pathname}${slug ? `?miasto=${slug}` : ""}`);
+          window.location.assign(`${window.location.pathname}${slug ? `?city=${slug}` : ""}`);
         }}
         className="rounded-lg border border-slate-200 bg-white py-1.5 pr-7 pl-8 text-xs font-semibold text-slate-800 shadow-xs transition hover:border-sky-300 focus:border-sky-400 focus:outline-none"
       >
