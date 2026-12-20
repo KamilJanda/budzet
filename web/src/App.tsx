@@ -13,6 +13,7 @@ import {
 import { useBudgetData } from "./hooks/useBudgetData";
 import { KpiStrip } from "./components/KpiStrip";
 import { CopyLinkButton } from "./components/CopyLinkButton";
+import { Footer } from "./components/Footer";
 import { SankeyView } from "./views/SankeyView";
 import { ExpendituresView } from "./views/ExpendituresView";
 import { InvestmentsView } from "./views/InvestmentsView";
@@ -64,7 +65,7 @@ export default function App() {
   const activeTab = route.tab;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
+    <div className="flex min-h-screen flex-col bg-slate-50">
       {/* Sticky top header */}
       <header className="sticky top-0 z-30 border-b border-slate-200/90 bg-white/95 backdrop-blur-sm">
         <div className="mx-auto max-w-[1440px] px-4 sm:px-6">
@@ -179,7 +180,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto max-w-[1440px] space-y-5 px-4 pt-5 sm:px-6">
+      <main className="mx-auto w-full max-w-[1440px] flex-1 space-y-5 px-4 pt-5 sm:px-6">
         <KpiStrip
           data={data}
           onJumpToView={(view) => navigate(view as TabId)}
@@ -204,6 +205,8 @@ export default function App() {
           <DistrictsView data={data} route={route} navigate={navigate} />
         )}
       </main>
+
+      <Footer />
     </div>
   );
 }
